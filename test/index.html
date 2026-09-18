@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UIWaves API Table Demo</title>
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --bg-grad-a: #eef4ff;
+      --bg-grad-b: #edf8f2;
+      --surface: #ffffff;
+      --surface-2: #f8fbff;
+      --text: #172433;
+      --muted: #5f7386;
+      --border: #d8e2ee;
+      --accent: #0f5b8d;
+      --accent-soft: #e8f2fb;
+      --success: #1f7a45;
+      --success-soft: #e5f6ec;
+      --danger: #a12f2f;
+      --danger-soft: #ffefef;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background:
+        radial-gradient(circle at 10% 0%, var(--bg-grad-a), transparent 48%),
+        radial-gradient(circle at 90% 0%, var(--bg-grad-b), transparent 50%),
+        var(--bg);
+      color: var(--text);
+    }
+
+    .page-shell {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 28px 18px 40px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(145deg, #0e5d93, #0f8d80);
+      box-shadow: 0 8px 16px rgba(15, 91, 141, 0.32);
+    }
+
+    .brand-text {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: #324a5f;
+    }
+
+    .env-pill {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: 999px;
+      padding: 8px 12px;
+      font-size: 12px;
+      color: #4f6679;
+    }
+
+    .hero {
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      background: linear-gradient(140deg, #ffffff, #f8fcff 62%, #f5fbf8);
+      box-shadow: 0 16px 40px rgba(18, 39, 59, 0.1);
+      padding: 20px;
+    }
+
+    .hero-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 14px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: clamp(24px, 3vw, 32px);
+      line-height: 1.1;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .source {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid #cfe1f3;
+      background: var(--accent-soft);
+      color: #1b4e75;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 12px;
+    }
+
+    .status {
+      display: inline-block;
+      margin: 0;
+      font-size: 14px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: #edf4fb;
+      border: 1px solid #cfe1f2;
+      color: #2c556f;
+    }
+
+    .stats {
+      margin-top: 14px;
+      display: grid;
+      gap: 10px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .stat-card {
+      border: 1px solid #dde7f1;
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+
+    .stat-label {
+      margin: 0;
+      color: #5b7286;
+      font-size: 12px;
+    }
+
+    .stat-value {
+      margin: 4px 0 0;
+      color: #18293a;
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .table-panel {
+      margin-top: 16px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 14px 34px rgba(19, 41, 62, 0.1);
+    }
+
+    .table-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      border-bottom: 1px solid #e8eff6;
+      background: var(--surface-2);
+    }
+
+    .table-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      color: #25384a;
+    }
+
+    .table-meta {
+      margin: 0;
+      font-size: 12px;
+      color: #678095;
+    }
+
+    .table-wrap {
+      overflow: auto;
+      max-height: 62vh;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #ffffff;
+    }
+
+    th,
+    td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid #ebf1f6;
+      font-size: 13px;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      background: #f3f8fd;
+      color: #284257;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    /* tr:nth-child(even) td {
+        background: #fbfdff;
+      }
+
+      tr:hover td {
+        background: #f3f8fd;
+      } */
+
+    .badge {
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .badge-true {
+      background: #e5f6ec;
+      color: #1f7a45;
+    }
+
+    .badge-false {
+      background: #ffefef;
+      color: #9e2a2a;
+    }
+
+    @media (max-width: 900px) {
+      .hero-head {
+        flex-direction: column;
+      }
+
+      .stats {
+        grid-template-columns: 1fr;
+      }
+
+      .env-pill {
+        display: none;
+      }
+
+      .table-wrap {
+        max-height: 55vh;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="page-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark"></div>
+        <p class="brand-text">Transformer Table Bot</p>
+      </div>
+      <div class="env-pill">Environment: Demo</div>
+    </header>
+
+    <section class="hero">
+      <div class="hero-head">
+        <div>
+          <h1>Transformer Table Bot + API Data Workspace</h1>
+          <p class="subtitle">Explore and transform operational records with natural-language actions.</p>
+        </div>
+        <div id="sourceValue" class="source">Source: -</div>
+      </div>
+
+      <div id="status" class="status">Loading todos from API...</div>
+
+      <div class="stats">
+        <article class="stat-card">
+          <p class="stat-label">Records Loaded</p>
+          <p id="statLoaded" class="stat-value">0</p>
+        </article>
+      </div>
+
+      <section class="table-panel">
+        <div class="table-head">
+          <p class="table-title">Enterprise Grid</p>
+          <p class="table-meta">Double-click rows for detail panel, use View Commands for guided prompts.</p>
+        </div>
+        <div class="table-wrap">
+          <table id="paymentsTable">
+            <thead>
+              <tr>
+                <th>User Id</th>
+                <th>Id</th>
+                <th>Title</th>
+                <th>Completed</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+  </div>
+
+  <script src="../dist/uiwaves.min.js"></script>
+  <script>
+    const apiUrl = "https://jsonplaceholder.typicode.com/todos";
+
+    async function loadTodos() {
+      const status = document.getElementById("status");
+      const tbody = document.querySelector("#paymentsTable tbody");
+      const statLoaded = document.getElementById("statLoaded");
+      const sourceValue = document.getElementById("sourceValue");
+
+      function updateLoadedCountFromGrid() {
+        const rowCount = tbody.querySelectorAll("tr").length;
+        statLoaded.textContent = String(rowCount);
+      }
+
+      sourceValue.textContent = `Source: ${apiUrl}`;
+
+      try {
+        const response = await fetch(apiUrl);
+        if (!response.ok) {
+          throw new Error("Failed to fetch API data");
+        }
+
+        const todos = await response.json();
+        const visibleTodos = todos.slice(0, 40);
+        const completedCount = visibleTodos.filter((todo) => Boolean(todo.completed)).length;
+        const pendingCount = visibleTodos.length - completedCount;
+
+        const rowsHtml = visibleTodos.map((todo) => {
+          const completedClass = todo.completed ? "badge-true" : "badge-false";
+          return `
+              <tr>
+                <td>${todo.userId}</td>
+                <td>${todo.id}</td>
+                <td>${todo.title}</td>
+                <td><span class="badge ${completedClass}">${todo.completed}</span></td>
+              </tr>
+            `;
+        }).join("");
+
+        tbody.innerHTML = rowsHtml;
+        updateLoadedCountFromGrid();
+        status.textContent = `UIWaves is ready.`;
+
+        const uiwavesInit =
+          (window.UIWaves && typeof window.UIWaves.init === "function" && window.UIWaves.init) ||
+          (window.UIWaves && window.UIWaves.default && typeof window.UIWaves.default.init === "function" && window.UIWaves.default.init) ||
+          (window.UIWaves && window.UIWaves.UIWaves && typeof window.UIWaves.UIWaves.init === "function" && window.UIWaves.UIWaves.init.bind(window.UIWaves.UIWaves));
+
+        if (!uiwavesInit) {
+          throw new Error("UIWaves library loaded, but init function was not found on the global export.");
+        }
+
+        const instance = uiwavesInit({
+          target: "#paymentsTable",
+          theme: "light",
+          position: "bottom-right",
+          debug: true
+        });
+
+        window.uiwavesInstance = instance;
+
+        if (instance && typeof instance.on === "function") {
+          instance.on("afterRender", () => {
+            updateLoadedCountFromGrid();
+          });
+          instance.on("apiDataLoaded", ({ url, records }) => {
+            sourceValue.textContent = `Source: ${url}`;
+            statLoaded.textContent = String(records);
+          });
+        }
+
+        status.textContent += " Try commands: Hide Completed, Sort by Id descending, Filter User Id equals 1, Search delectus.";
+      } catch (error) {
+        status.textContent = "Failed to load API data. Please check network/CORS and refresh.";
+        status.style.background = "#ffefef";
+        status.style.borderColor = "#f3c9c9";
+        status.style.color = "#9e2a2a";
+        statLoaded.textContent = "0";
+        console.error(error);
+      }
+    }
+
+    loadTodos();
+  </script>
+</body>
+
+</html>

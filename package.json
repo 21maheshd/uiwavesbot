@@ -1,5 +1,5 @@
 {
-  "name": "uiwaves",
+  "name": "uiwavesbot",
   "version": "0.3.1",
   "main": "./dist/uiwaves.umd.js",
   "scripts": {
