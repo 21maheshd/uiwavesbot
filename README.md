@@ -54,49 +54,32 @@ Build artifacts:
 ### ESM or CommonJS
 
 ```ts
-import { UIWaves } from "uiwaves";
+import { UIWaves } from "uiwavesbot";
 
 const instance = UIWaves.init({
-  target: "#paymentsTable",
-  theme: "light",
-  position: "bottom-right"
+  target: "#paymentsTable", // you table with id
+  theme: "light"
 });
 ```
 
 For CommonJS projects:
 
 ```js
-const { UIWaves } = require("uiwaves");
+const { UIWaves } = require("uiwavesbot");
 ```
 
 ### Browser script
 
-Use the IIFE bundle from the installed package, or use the CDN after publishing:
+Use with jsDelivr CDN to integrate in your app:
 
 ```html
-<table id="paymentsTable"></table>
-<script src="./dist/uiwaves.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/uiwavesbot@0.3.2/dist/uiwaves.min.js"></script>
 <script>
-  const instance = window.UIWaves.init({
-    target: "#paymentsTable",
-    theme: "light",
-    position: "bottom-right",
-    enableQuickColumnActions: true,
-    debug: true
-  });
+  const instance = window.UIWaves.init({ target: "#paymentsTable" }); //you table with id
 
   instance.on("afterCommand", ({ action, prompt }) => {
     console.log(`Executed ${action}: ${prompt}`);
   });
-</script>
-```
-
-With jsDelivr:
-
-```html
-<script src="https://cdn.jsdelivr.net/npm/uiwaves@0.3.0/dist/uiwaves.min.js"></script>
-<script>
-  const instance = window.UIWaves.init({ target: "#paymentsTable" });
 </script>
 ```
 
