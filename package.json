@@ -1,6 +1,6 @@
 {
-  "name": "uiwavesbot",
-  "version": "0.3.2",
+  "name": "uiwaves",
+  "version": "0.2.9",
   "main": "./dist/uiwaves.umd.js",
   "scripts": {
     "test": "vitest run",
@@ -11,14 +11,18 @@
     "prepublishOnly": "npm run lint && npm run test && npm run build"
   },
   "keywords": [
+    "table with natural language query",
+    "table with chatbot",
     "table",
+    "table features out of the box",
+    "table runtime",
     "sdk",
     "nlp",
     "uiwaves"
   ],
-  "author": "",
+  "author": "Mahesh D",
   "license": "ISC",
-  "description": "Rule-based natural language table SDK",
+  "description": "Natural language support for data tables/grids. A table with a chatbot that can transform the data in the table according to user needs",
   "type": "module",
   "module": "./dist/uiwaves.es.js",
   "types": "./dist/index.d.ts",

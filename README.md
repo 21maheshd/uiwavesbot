@@ -17,7 +17,7 @@ Rule-based natural language table SDK that runs fully in the browser without AI 
 ## Install
 
 ```bash
-npm install uiwavesbot
+npm install uiwaves
 ```
 
 The package runs in the browser and does not require an AI API key.
@@ -54,7 +54,7 @@ Build artifacts:
 ### ESM or CommonJS
 
 ```ts
-import { UIWaves } from "uiwavesbot";
+import { UIWaves } from "uiwaves";
 
 const instance = UIWaves.init({
   target: "#paymentsTable", // you table with id
@@ -65,7 +65,7 @@ const instance = UIWaves.init({
 For CommonJS projects:
 
 ```js
-const { UIWaves } = require("uiwavesbot");
+const { UIWaves } = require("uiwaves");
 ```
 
 ### Browser script
@@ -73,7 +73,7 @@ const { UIWaves } = require("uiwavesbot");
 Use with jsDelivr CDN to integrate in your app:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/uiwavesbot@0.3.2/dist/uiwaves.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/uiwaves@0.3.2/dist/uiwaves.min.js"></script>
 <script>
   const instance = window.UIWaves.init({ target: "#paymentsTable" }); //you table with id
 
