@@ -203,7 +203,7 @@ export class UIWaves {
   }
 
   private async exportCurrentView(format: "pdf" | "excel"): Promise<void> {
-    await this.adapter.exportCurrentView(format);
+    await this.adapter.exportCurrentView(format, this.tableModel);
   }
 
   private extractRecords(payload: unknown): Array<Record<string, unknown>> {

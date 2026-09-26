@@ -1,6 +1,6 @@
 {
-  "name": "uiwaves",
-  "version": "0.2.10",
+  "name": "uiwavesbot",
+  "version": "0.3.2",
   "main": "./dist/uiwaves.umd.js",
   "scripts": {
     "test": "vitest run",

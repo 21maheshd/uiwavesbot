@@ -367,9 +367,9 @@ export class HtmlTableAdapter {
       });
   }
 
-  public async exportCurrentView(format: "pdf" | "excel"): Promise<void> {
+  public async exportCurrentView(format: "pdf" | "excel", table: TableModel): Promise<void> {
     if (format === "pdf") {
-      window.print();
+      this.printTable(table);
       return;
     }
 
@@ -391,6 +391,107 @@ export class HtmlTableAdapter {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+  }
+
+  private printTable(table: TableModel): void {
+    const columns = table.columns
+      .filter((column) => !column.removed)
+      .sort((left, right) => left.index - right.index);
+    const printableTable = this.tableElement.cloneNode(false) as HTMLTableElement;
+    printableTable.removeAttribute("style");
+    printableTable.classList.add("uiwaves-print-export-table");
+
+    const header = DOMUtils.createElement("thead");
+    const headerRow = DOMUtils.createElement("tr");
+    columns.forEach((column) => {
+      const cell = DOMUtils.createElement("th", "uiwaves-col-header", column.name);
+      if (column.align) {
+        cell.style.textAlign = column.align;
+      }
+      if (this.headerTextColor) {
+        cell.style.color = this.headerTextColor;
+      }
+      if (this.headerBackgroundColor) {
+        cell.style.backgroundColor = this.headerBackgroundColor;
+      }
+      if (this.headerBold) {
+        cell.style.fontWeight = "700";
+      }
+      if (this.tableBorderColor) {
+        cell.style.borderColor = this.tableBorderColor;
+      }
+      headerRow.appendChild(cell);
+    });
+    header.appendChild(headerRow);
+    printableTable.appendChild(header);
+
+    const body = DOMUtils.createElement("tbody");
+    const visibleRows = table.rows.filter((row) => row.visible);
+    const appendRow = (row: Row): void => {
+      body.appendChild(this.createDataRow(row, columns));
+    };
+
+    if (table.groupedBy) {
+      this.groupRows(visibleRows, table.groupedBy).forEach(([value, rows]) => {
+        const groupRow = DOMUtils.createElement("tr", "uiwaves-group-row");
+        const groupCell = DOMUtils.createElement("td", "uiwaves-group-cell", value || "(empty)");
+        groupCell.colSpan = columns.length;
+        groupRow.appendChild(groupCell);
+        body.appendChild(groupRow);
+        rows.forEach(appendRow);
+      });
+    } else {
+      visibleRows.forEach(appendRow);
+    }
+    printableTable.appendChild(body);
+
+    const printRoot = DOMUtils.createElement("div", "uiwaves-print-export-root");
+    printRoot.style.display = "none";
+    printRoot.appendChild(printableTable);
+    document.body.appendChild(printRoot);
+
+    const printStyles = DOMUtils.createElement("style");
+    printStyles.textContent = `
+      @page { size: landscape; margin: 10mm; }
+      @media print {
+        html, body { margin: 0 !important; padding: 0 !important; }
+        body > *:not(.uiwaves-print-export-root) { display: none !important; }
+        .uiwaves-print-export-root {
+          display: block !important;
+          position: static !important;
+          width: 100% !important;
+          height: auto !important;
+          overflow: visible !important;
+          visibility: visible !important;
+        }
+        .uiwaves-print-export-table {
+          display: table !important;
+          width: 100% !important;
+          min-width: 0 !important;
+          max-width: none !important;
+          table-layout: fixed !important;
+          border-collapse: collapse !important;
+        }
+        .uiwaves-print-export-table th,
+        .uiwaves-print-export-table td {
+          white-space: normal !important;
+          overflow-wrap: anywhere;
+        }
+        .uiwaves-print-export-table .uiwaves-column-resizer,
+        .uiwaves-print-export-table .uiwaves-column-filter-row {
+          display: none !important;
+        }
+      }
+    `;
+    document.head.appendChild(printStyles);
+
+    const cleanup = (): void => {
+      printRoot.remove();
+      printStyles.remove();
+      window.removeEventListener("afterprint", cleanup);
+    };
+    window.addEventListener("afterprint", cleanup, { once: true });
+    window.print();
   }
 
   public render(table: TableModel): void {

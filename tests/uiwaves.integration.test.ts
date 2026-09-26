@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { UIWaves } from "../src/core/UIWaves";
 
 describe("UIWaves integration", () => {
@@ -164,7 +164,7 @@ describe("UIWaves integration", () => {
     view.prompt("Highlight true rows with green color");
 
     const rows = Array.from(document.querySelectorAll("#paymentsTable tbody tr"));
-    expect(rows[0].style.backgroundColor).toBe("rgb(221, 255, 221)");
+    expect(rows[0].style.backgroundColor).toBe("green");
     expect(rows[1].style.backgroundColor).toBe("");
 
     view.destroy();
@@ -209,7 +209,7 @@ describe("UIWaves integration", () => {
     view.prompt("Show Title value 1 in red color");
 
     const cells = Array.from(document.querySelectorAll("#paymentsTable tbody tr td:first-child"));
-    expect((cells[0] as HTMLTableCellElement).style.color).toBe("rgb(255, 221, 221)");
+    expect((cells[0] as HTMLTableCellElement).style.color).toBe("red");
     expect((cells[1] as HTMLTableCellElement).style.color).toBe("");
 
     view.destroy();
@@ -253,8 +253,8 @@ describe("UIWaves integration", () => {
     view.prompt("Make Id background color to yellow color");
 
     const cells = Array.from(document.querySelectorAll("#paymentsTable tbody tr td:first-child"));
-    expect((cells[0] as HTMLTableCellElement).style.backgroundColor).toBe("rgb(255, 244, 191)");
-    expect((cells[1] as HTMLTableCellElement).style.backgroundColor).toBe("rgb(255, 244, 191)");
+    expect((cells[0] as HTMLTableCellElement).style.backgroundColor).toBe("yellow");
+    expect((cells[1] as HTMLTableCellElement).style.backgroundColor).toBe("yellow");
 
     view.destroy();
   });
@@ -279,6 +279,70 @@ describe("UIWaves integration", () => {
     expect((cells[0] as HTMLTableCellElement).textContent).toBe("RsXAlice");
     expect((cells[1] as HTMLTableCellElement).textContent).toBe("RsXBob");
 
+    view.destroy();
+  });
+
+  it("keeps the assistant in place when cards view hides its table anchor", () => {
+    document.body.innerHTML = `
+      <table id="paymentsTable">
+        <thead><tr><th>Status</th></tr></thead>
+        <tbody><tr><td>Pending</td></tr></tbody>
+      </table>
+    `;
+
+    const table = document.querySelector("#paymentsTable") as HTMLTableElement;
+    table.getBoundingClientRect = () => {
+      if (table.style.display === "none") {
+        return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 } as DOMRect;
+      }
+      return { left: 100, top: 80, right: 600, bottom: 200, width: 500, height: 120 } as DOMRect;
+    };
+
+    const view = UIWaves.init({ target: "#paymentsTable", debug: true });
+    const assistant = document.querySelector(".uiwaves-assistant") as HTMLDivElement;
+    const initialPosition = { left: assistant.style.left, top: assistant.style.top };
+
+    (document.querySelector(".uiwaves-toggle-cards") as HTMLButtonElement).click();
+    window.dispatchEvent(new Event("scroll"));
+
+    expect(assistant.style.left).toBe(initialPosition.left);
+    expect(assistant.style.top).toBe(initialPosition.top);
+
+    view.destroy();
+  });
+
+  it("prints only the table and includes columns hidden from the current view", () => {
+    document.body.innerHTML = `
+      <p>Host page content</p>
+      <table id="paymentsTable">
+        <thead><tr><th>Name</th><th>Amount</th><th>Notes</th></tr></thead>
+        <tbody><tr><td>Ada</td><td>42</td><td>All columns</td></tr></tbody>
+      </table>
+    `;
+
+    const print = vi.spyOn(window, "print").mockImplementation(() => { });
+    const view = UIWaves.init({ target: "#paymentsTable", debug: true });
+    view.prompt("Hide Notes");
+
+    (document.querySelector(".uiwaves-export-btn") as HTMLButtonElement).click();
+    (document.querySelector(".uiwaves-export-option") as HTMLButtonElement).click();
+
+    const printRoot = document.querySelector(".uiwaves-print-export-root");
+    const printableTable = printRoot?.querySelector("table");
+    const headers = Array.from(printableTable?.querySelectorAll("thead th") ?? []).map(
+      (cell) => cell.textContent
+    );
+
+    expect(print).toHaveBeenCalledOnce();
+    expect((printRoot as HTMLDivElement).style.display).toBe("none");
+    expect(headers).toEqual(["Name", "Amount", "Notes"]);
+    expect(printRoot?.textContent).not.toContain("Host page content");
+
+    window.dispatchEvent(new Event("afterprint"));
+    expect(document.querySelector(".uiwaves-print-export-root")).toBeNull();
+    expect(document.querySelector("style")?.textContent).not.toContain("@page");
+
+    print.mockRestore();
     view.destroy();
   });
 });

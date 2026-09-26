@@ -1384,7 +1384,11 @@ export class FloatingAssistant {
   }
 
   private positionAtTableTopRight(): void {
-    if (this.hasUserMovedPopup || this.isDraggingPopup) {
+    if (
+      this.hasUserMovedPopup ||
+      this.isDraggingPopup ||
+      this.options.onIsCardsViewEnabled()
+    ) {
       return;
     }
 

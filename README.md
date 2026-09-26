@@ -17,7 +17,7 @@ Rule-based natural language table SDK that runs fully in the browser without AI 
 ## Install
 
 ```bash
-npm install uiwaves
+npm install uiwavesbot
 ```
 
 The package runs in the browser and does not require an AI API key.
@@ -54,7 +54,7 @@ Build artifacts:
 ### ESM or CommonJS
 
 ```ts
-import { UIWaves } from "uiwaves";
+import { UIWaves } from "uiwavesbot";
 
 const instance = UIWaves.init({
   target: "#paymentsTable", // you table with id
@@ -65,7 +65,98 @@ const instance = UIWaves.init({
 For CommonJS projects:
 
 ```js
-const { UIWaves } = require("uiwaves");
+const { UIWaves } = require("uiwavesbot");
+```
+
+### React
+
+Initialize UIWaves after the table is mounted and destroy the instance when the
+component is removed:
+
+```tsx
+import { useEffect } from "react";
+import { UIWaves } from "uiwavesbot";
+
+export function PaymentsTable() {
+  useEffect(() => {
+    const instance = UIWaves.init({
+      target: "#paymentsTable",
+      theme: "light",
+      position: "bottom-right",
+      enableQuickColumnActions: true
+    });
+
+    return () => instance.destroy();
+  }, []);
+
+  return (
+    <table id="paymentsTable">
+      <thead>
+        <tr>
+          <th>Bank</th>
+          <th>Amount</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>ICICI</td>
+          <td>120000</td>
+          <td>Failed</td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+```
+
+### Angular
+
+Use the table element id in the template and initialize UIWaves in
+`ngAfterViewInit` so the table is available in the DOM:
+
+```ts
+import { AfterViewInit, Component, OnDestroy } from "@angular/core";
+import { UIWaves } from "uiwavesbot";
+
+@Component({
+  selector: "app-payments-table",
+  standalone: true,
+  template: `
+    <table id="paymentsTable">
+      <thead>
+        <tr>
+          <th>Bank</th>
+          <th>Amount</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>ICICI</td>
+          <td>120000</td>
+          <td>Failed</td>
+        </tr>
+      </tbody>
+    </table>
+  `
+})
+export class PaymentsTableComponent implements AfterViewInit, OnDestroy {
+  private instance?: UIWaves;
+
+  ngAfterViewInit(): void {
+    this.instance = UIWaves.init({
+      target: "#paymentsTable",
+      theme: "light",
+      position: "bottom-right",
+      enableQuickColumnActions: true
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.instance?.destroy();
+  }
+}
 ```
 
 ### Browser script
@@ -73,7 +164,7 @@ const { UIWaves } = require("uiwaves");
 Use with jsDelivr CDN to integrate in your app:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/uiwaves@0.3.2/dist/uiwaves.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/uiwavesbot@0.3.2/dist/uiwaves.min.js"></script>
 <script>
   const instance = window.UIWaves.init({ target: "#paymentsTable" }); //you table with id
 

@@ -65,7 +65,7 @@ describe("RegexParser", () => {
     const intent = parser.parse("Highlight true rows with green color");
     expect(intent.action).toBe("highlight");
     expect(intent.condition).toBe("True");
-    expect(intent.highlightColor).toBe("#ddffdd");
+    expect(intent.highlightColor).toBe("green");
   });
 
   it("parses theme commands", () => {
@@ -87,14 +87,14 @@ describe("RegexParser", () => {
     expect(intent.action).toBe("colorValue");
     expect(intent.column).toBe("Title");
     expect(intent.targetValue).toBe("1");
-    expect(intent.highlightColor).toBe("#ffdddd");
+    expect(intent.highlightColor).toBe("red");
   });
 
   it("parses make value color command", () => {
     const intent = parser.parse("Make 1 values red color");
     expect(intent.action).toBe("colorAnyValue");
     expect(intent.targetValue).toBe("1");
-    expect(intent.highlightColor).toBe("#ffdddd");
+    expect(intent.highlightColor).toBe("red");
   });
 
   it("parses add sign command", () => {
@@ -124,7 +124,7 @@ describe("RegexParser", () => {
     expect(intent.action).toBe("highlightLessThan");
     expect(intent.column).toBe("User Id");
     expect(intent.threshold).toBe(5);
-    expect(intent.highlightColor).toBe("#fff4bf");
+    expect(intent.highlightColor).toBe("yellow");
   });
 
   it("parses table border color command", () => {
@@ -136,27 +136,33 @@ describe("RegexParser", () => {
   it("parses header text color command", () => {
     const intent = parser.parse("Make Header text color to blue color");
     expect(intent.action).toBe("changeHeaderColor");
-    expect(intent.highlightColor).toBe("#ddeaff");
+    expect(intent.highlightColor).toBe("blue");
   });
 
   it("parses header background command", () => {
     const intent = parser.parse("Make header background red");
     expect(intent.action).toBe("changeHeaderBackground");
-    expect(intent.highlightColor).toBe("#ffdddd");
+    expect(intent.highlightColor).toBe("red");
   });
 
   it("parses column color command", () => {
     const intent = parser.parse("Make Id yellow color");
     expect(intent.action).toBe("colorColumn");
     expect(intent.column).toBe("Id");
-    expect(intent.highlightColor).toBe("#fff4bf");
+    expect(intent.highlightColor).toBe("yellow");
   });
 
   it("parses column background color command", () => {
     const intent = parser.parse("Make Id background color to yellow color");
     expect(intent.action).toBe("colorColumnBackground");
     expect(intent.column).toBe("Id");
-    expect(intent.highlightColor).toBe("#fff4bf");
+    expect(intent.highlightColor).toBe("yellow");
+  });
+
+  it("preserves custom hexadecimal colors", () => {
+    const intent = parser.parse("Make Id #12AbEf color");
+    expect(intent.action).toBe("colorColumn");
+    expect(intent.highlightColor).toBe("#12abef");
   });
 
   it("parses column presentation commands", () => {

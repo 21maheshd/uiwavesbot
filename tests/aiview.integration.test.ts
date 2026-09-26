@@ -72,7 +72,7 @@ describe("AIView integration", () => {
     view.prompt("Highlight true rows with green color");
 
     const rows = Array.from(document.querySelectorAll("#paymentsTable tbody tr"));
-    expect(rows[0].style.backgroundColor).toBe("rgb(221, 255, 221)");
+    expect(rows[0].style.backgroundColor).toBe("green");
     expect(rows[1].style.backgroundColor).toBe("");
 
     view.destroy();
@@ -117,7 +117,7 @@ describe("AIView integration", () => {
     view.prompt("Show Title value 1 in red color");
 
     const cells = Array.from(document.querySelectorAll("#paymentsTable tbody tr td:first-child"));
-    expect((cells[0] as HTMLTableCellElement).style.color).toBe("rgb(255, 221, 221)");
+    expect((cells[0] as HTMLTableCellElement).style.color).toBe("red");
     expect((cells[1] as HTMLTableCellElement).style.color).toBe("");
 
     view.destroy();
@@ -208,8 +208,8 @@ describe("AIView integration", () => {
     view.prompt("Make Id background color to yellow color");
 
     const cells = Array.from(document.querySelectorAll("#paymentsTable tbody tr td:first-child"));
-    expect((cells[0] as HTMLTableCellElement).style.backgroundColor).toBe("rgb(255, 244, 191)");
-    expect((cells[1] as HTMLTableCellElement).style.backgroundColor).toBe("rgb(255, 244, 191)");
+    expect((cells[0] as HTMLTableCellElement).style.backgroundColor).toBe("yellow");
+    expect((cells[1] as HTMLTableCellElement).style.backgroundColor).toBe("yellow");
 
     view.destroy();
   });

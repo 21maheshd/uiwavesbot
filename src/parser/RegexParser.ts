@@ -392,15 +392,6 @@ export class RegexParser implements PromptParser {
     if (!color) {
       return undefined;
     }
-    const normalized = color.trim().toLowerCase();
-    const aliases: Record<string, string> = {
-      red: "#ffdddd",
-      green: "#ddffdd",
-      yellow: "#fff4bf",
-      blue: "#ddeaff",
-      orange: "#ffe5cc",
-      pink: "#ffe0ef"
-    };
-    return aliases[normalized] ?? normalized;
+    return color.trim();
   }
 }
