@@ -55,6 +55,36 @@ describe("UIWaves integration", () => {
     view.destroy();
   });
 
+  it("sorts a column ascending and descending when its header is clicked", () => {
+    document.body.innerHTML = `
+      <table id="paymentsTable">
+        <thead><tr><th>Amount</th></tr></thead>
+        <tbody>
+          <tr><td>9</td></tr>
+          <tr><td>15</td></tr>
+          <tr><td>3</td></tr>
+        </tbody>
+      </table>
+    `;
+
+    const view = UIWaves.init({ target: "#paymentsTable", debug: true });
+    const getAmounts = (): string[] =>
+      Array.from(document.querySelectorAll("#paymentsTable tbody tr td")).map((cell) => cell.textContent ?? "");
+    const sortButton = document.querySelector("#paymentsTable .uiwaves-sort-button") as HTMLButtonElement;
+
+    sortButton.click();
+    expect(getAmounts()).toEqual(["3", "9", "15"]);
+    expect(document.querySelector("#paymentsTable th")?.getAttribute("aria-sort")).toBe("ascending");
+    expect(document.querySelector("#paymentsTable .uiwaves-sort-indicator")?.getAttribute("data-indicator")).toBe("↑");
+
+    (document.querySelector("#paymentsTable .uiwaves-sort-button") as HTMLButtonElement).click();
+    expect(getAmounts()).toEqual(["15", "9", "3"]);
+    expect(document.querySelector("#paymentsTable th")?.getAttribute("aria-sort")).toBe("descending");
+    expect(document.querySelector("#paymentsTable .uiwaves-sort-indicator")?.getAttribute("data-indicator")).toBe("↓");
+
+    view.destroy();
+  });
+
   it("filters rows with multi-select column autocomplete values", () => {
     document.body.innerHTML = `
       <table id="paymentsTable">

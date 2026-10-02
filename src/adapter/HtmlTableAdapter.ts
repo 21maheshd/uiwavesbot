@@ -14,6 +14,8 @@ export class HtmlTableAdapter {
   private tableBorderColor?: string;
   private headerBold = false;
   private tableThemeClass = "";
+  private sortedColumnId?: string;
+  private sortDirection?: "ascending" | "descending";
 
   public constructor(tableElement: HTMLTableElement, private readonly logger: Logger) {
     this.tableElement = tableElement;
@@ -109,6 +111,8 @@ export class HtmlTableAdapter {
 
   public sort(table: TableModel, columnName: string, direction: "ascending" | "descending"): void {
     const column = this.requireColumn(table, columnName);
+    this.sortedColumnId = column.id;
+    this.sortDirection = direction;
     const factor = direction === "ascending" ? 1 : -1;
 
     table.rows.sort((a, b) => {
@@ -510,7 +514,7 @@ export class HtmlTableAdapter {
     });
     const headerRow = DOMUtils.createElement("tr");
     visibleColumns.forEach((column, index) => {
-      const th = DOMUtils.createElement("th", "uiwaves-col-header", column.name);
+      const th = DOMUtils.createElement("th", "uiwaves-col-header");
       th.style.position = "sticky";
       th.style.top = "0";
       th.style.zIndex = "4";
@@ -518,6 +522,23 @@ export class HtmlTableAdapter {
         th.style.textAlign = column.align;
       }
       th.title = column.name;
+      const isSorted = this.sortedColumnId === column.id;
+      const sortButton = DOMUtils.createElement("button", "uiwaves-sort-button");
+      sortButton.type = "button";
+      sortButton.setAttribute("aria-label", `Sort ${column.name} ${isSorted && this.sortDirection === "ascending" ? "descending" : "ascending"}`);
+      th.setAttribute("aria-sort", isSorted ? this.sortDirection ?? "none" : "none");
+      const label = DOMUtils.createElement("span", "uiwaves-sort-label", column.name);
+      const indicator = DOMUtils.createElement("span", "uiwaves-sort-indicator");
+      indicator.dataset.indicator = isSorted ? (this.sortDirection === "ascending" ? "↑" : "↓") : "↕";
+      indicator.setAttribute("aria-hidden", "true");
+      sortButton.append(label, indicator);
+      sortButton.addEventListener("click", () => {
+        const direction = this.sortedColumnId === column.id && this.sortDirection === "ascending"
+          ? "descending"
+          : "ascending";
+        this.sort(table, column.name, direction);
+      });
+      th.appendChild(sortButton);
       const resizer = DOMUtils.createElement("span", "uiwaves-column-resizer");
       resizer.setAttribute("aria-hidden", "true");
       resizer.addEventListener("mousedown", (event) => this.startColumnResize(event, column, th, index));
@@ -819,6 +840,26 @@ export class HtmlTableAdapter {
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+      }
+      .uiwaves-sort-button {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        border: 0;
+        padding: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: inherit;
+        cursor: pointer;
+      }
+      .uiwaves-sort-indicator {
+        flex: 0 0 auto;
+        opacity: 0.7;
+      }
+      .uiwaves-sort-indicator::before {
+        content: attr(data-indicator);
       }
       .uiwaves-column-filter-cell {
         position: static;
