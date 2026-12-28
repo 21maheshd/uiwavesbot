@@ -9,6 +9,13 @@ export interface UIWavesEvents {
   compareRecordsRequested: { records: string[] };
   error: { message: string; detail?: unknown };
   unknownCommand: { prompt: string };
+  /** A command was blocked by permissions */
+  commandDenied: { prompt: string; action: string; reason: string };
+  /**
+   * The view changed (command, undo, redo, new data, setState, or the user filtering/resizing in the table).
+   * Handy for saving views: call getState() here.
+   */
+  stateChange: { reason: string };
 }
 
 export class EventBus {

@@ -19,13 +19,15 @@ export class PromptInput {
   private readonly methodSelect: HTMLSelectElement;
   private readonly headersInput: HTMLTextAreaElement;
   private readonly advancedPanel: HTMLDivElement;
+  private readonly apiSection: HTMLDivElement;
 
   public constructor(private readonly callbacks: PromptInputCallbacks) {
     this.element = DOMUtils.createElement("div", "uiwaves-prompt-wrap");
 
     const apiSection = DOMUtils.createElement("div", "uiwaves-api-section");
+    this.apiSection = apiSection;
     this.apiUrlInput = DOMUtils.createElement("input", "uiwaves-input") as HTMLInputElement;
-    this.apiUrlInput.placeholder = "Enter API URL or paste raw JSON";
+    this.apiUrlInput.placeholder = "API URL or raw JSON";
 
     const sendButton = DOMUtils.createElement("button", "uiwaves-send", "Send");
     sendButton.type = "button";
@@ -66,7 +68,7 @@ export class PromptInput {
 
     const commandSection = DOMUtils.createElement("div", "uiwaves-command-section");
     this.commandInput = DOMUtils.createElement("textarea", "uiwaves-input") as HTMLTextAreaElement;
-    this.commandInput.placeholder = "Ask anything about this table...";
+    this.commandInput.placeholder = "Ask anything about this table…";
     this.commandInput.rows = 2;
 
     const commandButton = DOMUtils.createElement("button", "uiwaves-tool-btn", "Run");
@@ -92,6 +94,11 @@ export class PromptInput {
     });
 
     this.element.append(apiSection, commandSection);
+  }
+
+  /** Shows or hides the "API URL or raw JSON" box. */
+  public setDataLoadingVisible(visible: boolean): void {
+    this.apiSection.hidden = !visible;
   }
 
   public setAvailableColumns(columns: string[]): void {

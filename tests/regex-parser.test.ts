@@ -10,9 +10,7 @@ function buildParser(): RegexParser {
   registry.registerCommand({ verbs: ["change"], target: "mode", action: "applyTheme" });
   registry.registerCommand({ verbs: ["make"], target: "table", action: "applyTheme" });
   registry.registerCommand({ verbs: ["apply"], target: "theme", action: "applyTheme" });
-  registry.registerCommand({ verbs: ["apply"], target: "glassmorphism", action: "applyTheme" });
-  registry.registerCommand({ verbs: ["apply"], target: "neumorphism", action: "applyTheme" });
-  registry.registerCommand({ verbs: ["use"], target: "theme", action: "applyTheme" });
+  registry.registerCommand({ verbs: ["use", "set", "switch"], target: "theme", action: "applyTheme" });
   registry.registerCommand({ verbs: ["change"], target: "table border color", action: "changeTableBorderColor" });
   registry.registerCommand({ verbs: ["change"], target: "header color", action: "changeHeaderColor" });
   registry.registerCommand({ verbs: ["make"], target: "header text", action: "changeHeaderColor" });
@@ -77,9 +75,30 @@ describe("RegexParser", () => {
     expect(corporate.action).toBe("applyTheme");
     expect(corporate.themePreset).toBe("corporate");
 
+    // legacy color words map onto the new palette
     const blue = parser.parse("Make the table blue");
     expect(blue.action).toBe("applyTheme");
-    expect(blue.themePreset).toBe("blue");
+    expect(blue.themePreset).toBe("ocean");
+
+    expect(parser.parse("Make the table green").themePreset).toBe("forest");
+    expect(parser.parse("Apply professional theme").themePreset).toBe("corporate");
+    expect(parser.parse("Apply high contrast theme").themePreset).toBe("high-contrast");
+    expect(parser.parse("Switch to graphite theme").themePreset).toBe("graphite");
+    expect(parser.parse("Apply aurora theme").themePreset).toBe("aurora");
+  });
+
+  it("does not mistake words containing theme names for themes", () => {
+    // "highlight" contains "light"; it must stay a highlight command
+    const intent = parser.parse("Highlight Failed rows with yellow color");
+    expect(intent.action).toBe("highlight");
+    expect(intent.themePreset).toBeUndefined();
+  });
+
+  it("rejects removed themes", () => {
+    const glass = parser.parse("Apply glassmorphism theme");
+    expect(glass.action).toBe("applyTheme");
+    expect(glass.themePreset).toBeUndefined();
+    expect(parser.parse("Apply neumorphism").action).toBe("unknown");
   });
 
   it("parses show value color command", () => {

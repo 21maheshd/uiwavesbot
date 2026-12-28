@@ -1,3 +1,5 @@
+import type { ThemeName } from "../core/Themes";
+
 export type SortDirection = "ascending" | "descending";
 export type FilterOperator =
   | "equals"
@@ -6,46 +8,40 @@ export type FilterOperator =
   | "greaterThan"
   | "lessThan";
 
-export type IntentAction =
-  | "removeColumn"
-  | "hideColumn"
-  | "showColumn"
-  | "sort"
-  | "group"
-  | "filter"
-  | "highlight"
-  | "highlightLessThan"
-  | "addSign"
-  | "colorValue"
-  | "colorAnyValue"
-  | "changeHeaderColor"
-  | "changeHeaderBackground"
-  | "changeTableBorderColor"
-  | "makeHeaderBold"
-  | "colorColumn"
-  | "colorColumnBackground"
-  | "applyTheme"
-  | "compareRecords"
-  | "renameColumn"
-  | "setColumnWidth"
-  | "alignColumn"
-  | "tooltipColumn"
-  | "search"
-  | "resetView"
-  | "freezeColumn"
-  | "unknown";
+/** Every built-in action. Useful for building an LLM schema for a custom parser. */
+export const INTENT_ACTIONS = [
+  "removeColumn",
+  "hideColumn",
+  "showColumn",
+  "sort",
+  "group",
+  "filter",
+  "highlight",
+  "highlightLessThan",
+  "addSign",
+  "colorValue",
+  "colorAnyValue",
+  "changeHeaderColor",
+  "changeHeaderBackground",
+  "changeTableBorderColor",
+  "makeHeaderBold",
+  "colorColumn",
+  "colorColumnBackground",
+  "applyTheme",
+  "compareRecords",
+  "renameColumn",
+  "setColumnWidth",
+  "alignColumn",
+  "tooltipColumn",
+  "search",
+  "resetView",
+  "freezeColumn"
+] as const;
 
-export type ThemePreset =
-  | "light"
-  | "dark"
-  | "blue"
-  | "green"
-  | "corporate"
-  | "professional"
-  | "modern"
-  | "minimal"
-  | "glassmorphism"
-  | "neumorphism";
+export type IntentAction = (typeof INTENT_ACTIONS)[number] | "unknown";
+
+
+export type ThemePreset = ThemeName;
 
 export interface Intent {
   action: IntentAction;

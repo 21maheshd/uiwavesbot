@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UIWaves - permissions, saved views, custom commands</title>
+  <!-- strict CSP: the stylesheet is loaded as a file, and no inline styles or scripts are allowed -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'">
+  <link rel="stylesheet" href="../dist/uiwaves.css" />
+  <link rel="stylesheet" href="./enterprise.css" />
+</head>
+
+<body>
+  <main class="container">
+    <h1>Enterprise features</h1>
+    <p class="lead">
+      This page runs under a strict Content-Security-Policy (no inline styles or scripts) with
+      <code>injectStyles: false</code> and <code>uiwaves.css</code> loaded as a file.
+    </p>
+
+    <section class="controls">
+      <div class="group">
+        <span class="label">Role</span>
+        <div class="segmented" id="roles">
+          <button type="button" data-role="viewer">Viewer</button>
+          <button type="button" data-role="analyst" class="active">Analyst</button>
+          <button type="button" data-role="admin">Admin</button>
+        </div>
+        <p class="hint" id="roleHint"></p>
+      </div>
+
+      <div class="group">
+        <span class="label">Saved view</span>
+        <div class="buttons">
+          <button type="button" id="saveView">Save view</button>
+          <button type="button" id="loadView">Load view</button>
+          <button type="button" id="clearView">Clear</button>
+        </div>
+        <p class="hint" id="viewHint">Autosaves on every change (stateChange).</p>
+      </div>
+
+      <div class="group">
+        <span class="label">Try</span>
+        <div class="buttons" id="tryButtons">
+          <button type="button" data-prompt="Show overdue invoices">Show overdue invoices</button>
+          <button type="button" data-prompt="biggest first">biggest first (custom parser)</button>
+          <button type="button" data-prompt="Remove Customer">Remove Customer</button>
+          <button type="button" data-prompt="Apply dark theme">Apply dark theme</button>
+          <button type="button" id="runIntent">runIntent: Status = Paid</button>
+          <button type="button" id="undo">Undo</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="invoices"></div>
+
+    <h2>Log</h2>
+    <ol class="log" id="log"></ol>
+  </main>
+
+  <script src="../dist/uiwaves.min.js"></script>
+  <script src="./enterprise.js"></script>
+</body>
+
+</html>

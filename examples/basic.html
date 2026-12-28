@@ -8,33 +8,66 @@
   <style>
     body {
       margin: 0;
-      font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
-      background: radial-gradient(circle at top left, #e6f0ff 0%, #f8fbff 30%, #ffffff 70%);
-      color: #1f2b36;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #f6f8fc;
+      color: #0a1324;
     }
 
     .container {
       max-width: 1100px;
-      margin: 40px auto;
-      padding: 0 16px;
+      margin: 0 auto;
+      padding: 40px 20px 80px;
     }
 
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      border: 1px solid #d4e1ec;
+    h1 {
+      margin: 0 0 6px;
+      letter-spacing: -0.03em;
+    }
+
+    h2 {
+      margin: 48px 0 6px;
+      font-size: 20px;
+    }
+
+    p {
+      color: #5b6b82;
+      margin: 0 0 16px;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin: 0 0 14px;
+    }
+
+    .toolbar button,
+    .toolbar select {
+      font: 600 13px Inter, system-ui, sans-serif;
+      padding: 8px 12px;
+      border-radius: 9px;
+      border: 1px solid #cfd9e6;
       background: #fff;
+      color: #0a1324;
+      cursor: pointer;
     }
 
-    th,
-    td {
-      text-align: left;
-      border-bottom: 1px solid #e6edf3;
+    .toolbar button.primary {
+      border: 0;
+      color: #fff;
+      background: linear-gradient(120deg, #14b8c4, #2563eb 50%, #7657f5);
+    }
+
+    #log {
+      font: 12px/1.6 ui-monospace, Menlo, Consolas, monospace;
+      color: #334155;
+      background: #fff;
+      border: 1px solid #e2e8f2;
+      border-radius: 10px;
       padding: 10px 12px;
-    }
-
-    th {
-      background: #f5f9fd;
+      min-height: 22px;
+      margin-top: 12px;
     }
   </style>
   <script src="../dist/uiwaves.min.js"></script>
@@ -42,8 +75,18 @@
 
 <body>
   <div class="container">
-    <h1>UIWaves POC</h1>
-    <p>Try commands like: "Hide Status", "Sort by Amount descending", "Filter Amount greater than 10000".</p>
+    <h1>UIWaves</h1>
+    <p>Open UWBot at the table's top-right, or use the buttons below. Try "Sort by Amount descending", "Group by
+      Status" or "Apply aurora theme". Commands that start with "/" are handled by the app's prompt handler.</p>
+
+    <div class="toolbar">
+      <label for="themePicker" style="font-weight:600;font-size:13px">Theme</label>
+      <select id="themePicker"></select>
+      <button id="showCommands">Show commands</button>
+      <button id="showThemes">Show themes</button>
+      <button id="askBtn" class="primary">Ask UWBot…</button>
+      <button id="undoBtn">Undo</button>
+    </div>
 
     <table id="paymentsTable">
       <thead>
@@ -51,55 +94,74 @@
           <th>Bank</th>
           <th>Amount</th>
           <th>Status</th>
+          <th>Region</th>
           <th>Date</th>
         </tr>
       </thead>
       <tbody>
-        <tr>
-          <td>ICICI</td>
-          <td>120000</td>
-          <td>Failed</td>
-          <td>2026-08-01</td>
-        </tr>
-        <tr>
-          <td>HDFC</td>
-          <td>45000</td>
-          <td>Success</td>
-          <td>2026-08-03</td>
-        </tr>
-        <tr>
-          <td>SBI</td>
-          <td>98000</td>
-          <td>Pending</td>
-          <td>2026-08-02</td>
-        </tr>
-        <tr>
-          <td>ICICI</td>
-          <td>15000</td>
-          <td>Success</td>
-          <td>2026-08-02</td>
-        </tr>
+        <tr><td>ICICI</td><td>120000</td><td>Failed</td><td>West</td><td>2026-08-01</td></tr>
+        <tr><td>HDFC</td><td>45000</td><td>Success</td><td>North</td><td>2026-08-03</td></tr>
+        <tr><td>SBI</td><td>98000</td><td>Pending</td><td>South</td><td>2026-08-02</td></tr>
+        <tr><td>ICICI</td><td>15000</td><td>Success</td><td>East</td><td>2026-08-02</td></tr>
+        <tr><td>Axis</td><td>76500</td><td>Success</td><td>West</td><td>2026-08-05</td></tr>
+        <tr><td>Kotak</td><td>31200</td><td>Failed</td><td>North</td><td>2026-08-06</td></tr>
       </tbody>
     </table>
+    <div id="log">Prompt results appear here.</div>
+
+    <h2>Empty table, filled from JSON</h2>
+    <p>Initialized on <code>&lt;table id="usersTable"&gt;&lt;/table&gt;</code>, then loaded with
+      <code>loadFromApi(jsonString)</code>.</p>
+    <div class="toolbar"><button id="loadUsers">Load users JSON</button></div>
+    <table id="usersTable"></table>
   </div>
 
-
   <script>
-    // const instance = window.UIWaves.init({
-    //   target: "#paymentsTable",
-    //   theme: "light",
-    //   position: "bottom-right",
-    //   enableQuickColumnActions: true,
-    //   debug: true
-    // });
+    const log = document.getElementById("log");
+    const write = (text) => { log.textContent = text; };
 
-    const instance = window.UIWaves.init({
+    const payments = window.UIWaves.init({
       target: "#paymentsTable",
+      tableTheme: "light",
       theme: "light",
-      position: "bottom-right",
-      enableQuickColumnActions: true,
-      debug: true
+      debug: true,
+      // Intercept what users type in the assistant
+      onPrompt: (input, next) => {
+        if (input.startsWith("/")) {
+          write(`App handled "${input}" itself`);
+          return;
+        }
+        const results = next();
+        write(results.map((r) => `${r.success ? "✓" : "✗"} ${r.prompt}${r.error ? `: ${r.error}` : ""}`).join("   "));
+        return results;
+      }
     });
+
+    const picker = document.getElementById("themePicker");
+    window.UIWaves.themes.forEach((theme) => {
+      const option = new Option(theme.label, theme.name);
+      option.title = theme.description;
+      picker.add(option);
+    });
+    picker.value = payments.getTheme();
+    picker.addEventListener("change", () => payments.setTheme(picker.value));
+    payments.on("afterCommand", () => { picker.value = payments.getTheme(); });
+
+    document.getElementById("showCommands").onclick = () => payments.showCommands();
+    document.getElementById("showThemes").onclick = () => payments.showCommands("themes");
+    document.getElementById("askBtn").onclick = () => payments.focusPrompt("Sort by Amount descending");
+    document.getElementById("undoBtn").onclick = () => { payments.undo(); picker.value = payments.getTheme(); };
+
+    const users = window.UIWaves.init({ target: "#usersTable", tableTheme: "ocean", position: "bottom-left" });
+    document.getElementById("loadUsers").onclick = () =>
+      users.loadFromApi(JSON.stringify({
+        data: [
+          { name: "Priya Sharma", department: "Engineering", salary: 168000, remote: true },
+          { name: "Liam Chen", department: "Design", salary: 112000, remote: true },
+          { name: "Sofia Rossi", department: "Sales", salary: 94000, remote: false },
+          { name: "Noah Williams", department: "Engineering", salary: 132000, remote: false }
+        ]
+      }));
   </script>
 </body>
 

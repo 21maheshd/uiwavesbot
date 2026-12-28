@@ -1,40 +1,89 @@
 import type { Column, ColumnType } from "../models/Column";
 import type { Row } from "../models/Row";
-import { TableModel } from "../models/TableModel";
+import { TableModel, type TableAppearance } from "../models/TableModel";
+import { DEFAULT_THEME, getTheme } from "../core/Themes";
 import { DOMUtils } from "../utils/DOMUtils";
 import type { Logger } from "../utils/Logger";
 
 export class HtmlTableAdapter {
   private readonly tableElement: HTMLTableElement;
-  private readonly tableScrollContainer?: HTMLDivElement;
+  private readonly root: HTMLDivElement;
+  private readonly tableScrollContainer: HTMLDivElement;
+  private readonly originalParent: Node | null;
+  private readonly originalNextSibling: Node | null;
+  private readonly originalClassName: string;
+  private readonly originalStyle: string;
+  private readonly originalChildren: Node[];
+  private readonly styled: boolean;
   private rowDoubleClickHandler?: (payload: { row: Row }) => void;
+  private userChangeHandler?: (reason: "columnFilter" | "columnResize") => void;
   private cardsContainer?: HTMLDivElement;
-  private headerTextColor?: string;
-  private headerBackgroundColor?: string;
-  private tableBorderColor?: string;
-  private headerBold = false;
-  private tableThemeClass = "";
-  private sortedColumnId?: string;
-  private sortDirection?: "ascending" | "descending";
+  private appliedThemeClass = "";
 
-  public constructor(tableElement: HTMLTableElement, private readonly logger: Logger) {
+  public constructor(
+    tableElement: HTMLTableElement,
+    private readonly logger: Logger,
+    options: { styled?: boolean } = {}
+  ) {
     this.tableElement = tableElement;
+    this.styled = options.styled !== false;
+    this.originalParent = tableElement.parentNode;
+    this.originalNextSibling = tableElement.nextSibling;
+    this.originalClassName = tableElement.className;
+    this.originalStyle = tableElement.getAttribute("style") ?? "";
+    this.originalChildren = Array.from(tableElement.childNodes);
+
     this.tableElement.style.tableLayout = "fixed";
     this.tableElement.style.width = "max-content";
     this.tableElement.style.minWidth = "100%";
+    this.tableElement.classList.add("uiwaves-table");
 
-    const parent = tableElement.parentElement;
-    if (parent) {
-      const scrollContainer = DOMUtils.createElement("div", "uiwaves-table-scroll");
-      scrollContainer.style.overflowX = "auto";
-      scrollContainer.style.width = "100%";
-      scrollContainer.style.maxHeight = "500px";
-      scrollContainer.style.minHeight = "300px";
-      parent.insertBefore(scrollContainer, tableElement);
-      scrollContainer.appendChild(tableElement);
-      this.tableScrollContainer = scrollContainer;
+    // root > scroll container > table; the cards view is rendered inside root as well
+    this.root = DOMUtils.createElement("div", `uiwaves-root${this.styled ? " uiwaves-styled" : ""}`);
+    this.tableScrollContainer = DOMUtils.createElement("div", "uiwaves-table-scroll");
+    if (this.originalParent) {
+      this.originalParent.insertBefore(this.root, tableElement);
     }
-    this.injectTableStyles();
+    this.root.appendChild(this.tableScrollContainer);
+    this.tableScrollContainer.appendChild(tableElement);
+    this.tableScrollContainer.addEventListener(
+      "scroll",
+      () => this.root.querySelectorAll(".uiwaves-column-filter-suggestions.open").forEach((el) => el.classList.remove("open")),
+      { passive: true }
+    );
+  }
+
+  /** The outer element UIWaves wraps around the table (theme classes live here). */
+  public getRootElement(): HTMLDivElement {
+    return this.root;
+  }
+
+  /** Puts the table back where it was and removes everything UIWaves added around it. */
+  public destroy(): void {
+    this.cardsContainer?.remove();
+    this.cardsContainer = undefined;
+    if (this.originalParent) {
+      this.originalParent.insertBefore(
+        this.tableElement,
+        this.originalNextSibling && this.originalNextSibling.parentNode === this.originalParent
+          ? this.originalNextSibling
+          : this.root
+      );
+    }
+    this.root.remove();
+    // restore the exact original nodes (frameworks like React keep references to them)
+    this.tableElement.replaceChildren(...this.originalChildren);
+    if (this.originalClassName) {
+      this.tableElement.className = this.originalClassName;
+    } else {
+      this.tableElement.removeAttribute("class");
+    }
+    if (this.originalStyle) {
+      // CSSOM rather than setAttribute("style"), which a strict CSP blocks
+      this.tableElement.style.cssText = this.originalStyle;
+    } else {
+      this.tableElement.removeAttribute("style");
+    }
   }
 
   public setColumnWidth(table: TableModel, columnName: string, width: string): void {
@@ -50,6 +99,16 @@ export class HtmlTableAdapter {
   public enableColumnTooltip(table: TableModel, columnName: string): void {
     this.requireColumn(table, columnName).tooltip = true;
     this.render(table);
+  }
+
+  /** Called after the user changes the view directly in the table (header filter, column resize). */
+  public setUserChangeHandler(handler: (reason: "columnFilter" | "columnResize") => void): void {
+    this.userChangeHandler = handler;
+  }
+
+  private applyUserColumnFilter(table: TableModel, columnId: string, values: string[]): void {
+    this.setColumnFilter(table, columnId, values);
+    this.userChangeHandler?.("columnFilter");
   }
 
   public setColumnFilter(table: TableModel, columnId: string, values: string[]): void {
@@ -111,8 +170,7 @@ export class HtmlTableAdapter {
 
   public sort(table: TableModel, columnName: string, direction: "ascending" | "descending"): void {
     const column = this.requireColumn(table, columnName);
-    this.sortedColumnId = column.id;
-    this.sortDirection = direction;
+    table.sortedBy = { columnId: column.id, direction };
     const factor = direction === "ascending" ? 1 : -1;
 
     table.rows.sort((a, b) => {
@@ -221,43 +279,31 @@ export class HtmlTableAdapter {
   }
 
   public applyTheme(table: TableModel, themePreset: string): void {
-    const presets: Record<string, string> = {
-      light: "uiwaves-theme-light",
-      dark: "uiwaves-theme-dark",
-      blue: "uiwaves-theme-blue",
-      green: "uiwaves-theme-green",
-      corporate: "uiwaves-theme-corporate",
-      professional: "uiwaves-theme-professional",
-      modern: "uiwaves-theme-modern",
-      minimal: "uiwaves-theme-minimal",
-      glassmorphism: "uiwaves-theme-glass",
-      neumorphism: "uiwaves-theme-neumorphism"
-    };
-    if (this.tableThemeClass) {
-      this.tableElement.classList.remove(this.tableThemeClass);
+    const theme = getTheme(themePreset);
+    if (!theme) {
+      throw new Error(`Unknown theme '${themePreset}'.`);
     }
-    this.tableThemeClass = presets[themePreset] ?? "uiwaves-theme-light";
-    this.tableElement.classList.add(this.tableThemeClass);
+    table.appearance = { ...table.appearance, theme: theme.name };
     this.render(table);
   }
 
   public changeHeaderColor(table: TableModel, color: string): void {
-    this.headerTextColor = color;
+    table.appearance = { ...table.appearance, headerTextColor: color };
     this.render(table);
   }
 
   public changeHeaderBackground(table: TableModel, color: string): void {
-    this.headerBackgroundColor = color;
+    table.appearance = { ...table.appearance, headerBackgroundColor: color };
     this.render(table);
   }
 
   public makeHeaderBold(table: TableModel): void {
-    this.headerBold = true;
+    table.appearance = { ...table.appearance, headerBold: true };
     this.render(table);
   }
 
   public changeTableBorderColor(table: TableModel, color: string): void {
-    this.tableBorderColor = color;
+    table.appearance = { ...table.appearance, tableBorderColor: color };
     this.render(table);
   }
 
@@ -341,14 +387,18 @@ export class HtmlTableAdapter {
         this.cardsContainer = undefined;
       }
       this.tableElement.style.display = "table";
+      this.tableScrollContainer.style.display = "";
+      this.root.classList.remove("uiwaves-cards-mode");
       this.render(table);
       return;
     }
 
     this.tableElement.style.display = "none";
+    this.tableScrollContainer.style.display = "none";
+    this.root.classList.add("uiwaves-cards-mode");
     if (!this.cardsContainer) {
       this.cardsContainer = DOMUtils.createElement("div", "uiwaves-cards-container");
-      (this.tableScrollContainer ?? this.tableElement).insertAdjacentElement("afterend", this.cardsContainer);
+      this.root.appendChild(this.cardsContainer);
     }
 
     this.cardsContainer.innerHTML = "";
@@ -369,6 +419,10 @@ export class HtmlTableAdapter {
         });
         this.cardsContainer?.appendChild(card);
       });
+
+    if (!this.cardsContainer.childElementCount) {
+      this.cardsContainer.appendChild(DOMUtils.createElement("div", "uiwaves-empty", "No rows to show."));
+    }
   }
 
   public async exportCurrentView(format: "pdf" | "excel", table: TableModel): Promise<void> {
@@ -412,18 +466,7 @@ export class HtmlTableAdapter {
       if (column.align) {
         cell.style.textAlign = column.align;
       }
-      if (this.headerTextColor) {
-        cell.style.color = this.headerTextColor;
-      }
-      if (this.headerBackgroundColor) {
-        cell.style.backgroundColor = this.headerBackgroundColor;
-      }
-      if (this.headerBold) {
-        cell.style.fontWeight = "700";
-      }
-      if (this.tableBorderColor) {
-        cell.style.borderColor = this.tableBorderColor;
-      }
+      this.applyHeaderAppearance(cell, table.appearance);
       headerRow.appendChild(cell);
     });
     header.appendChild(headerRow);
@@ -432,7 +475,7 @@ export class HtmlTableAdapter {
     const body = DOMUtils.createElement("tbody");
     const visibleRows = table.rows.filter((row) => row.visible);
     const appendRow = (row: Row): void => {
-      body.appendChild(this.createDataRow(row, columns));
+      body.appendChild(this.createDataRow(row, columns, table.appearance));
     };
 
     if (table.groupedBy) {
@@ -454,44 +497,11 @@ export class HtmlTableAdapter {
     printRoot.appendChild(printableTable);
     document.body.appendChild(printRoot);
 
-    const printStyles = DOMUtils.createElement("style");
-    printStyles.textContent = `
-      @page { size: landscape; margin: 10mm; }
-      @media print {
-        html, body { margin: 0 !important; padding: 0 !important; }
-        body > *:not(.uiwaves-print-export-root) { display: none !important; }
-        .uiwaves-print-export-root {
-          display: block !important;
-          position: static !important;
-          width: 100% !important;
-          height: auto !important;
-          overflow: visible !important;
-          visibility: visible !important;
-        }
-        .uiwaves-print-export-table {
-          display: table !important;
-          width: 100% !important;
-          min-width: 0 !important;
-          max-width: none !important;
-          table-layout: fixed !important;
-          border-collapse: collapse !important;
-        }
-        .uiwaves-print-export-table th,
-        .uiwaves-print-export-table td {
-          white-space: normal !important;
-          overflow-wrap: anywhere;
-        }
-        .uiwaves-print-export-table .uiwaves-column-resizer,
-        .uiwaves-print-export-table .uiwaves-column-filter-row {
-          display: none !important;
-        }
-      }
-    `;
-    document.head.appendChild(printStyles);
+    document.body.classList.add("uiwaves-printing");
 
     const cleanup = (): void => {
       printRoot.remove();
-      printStyles.remove();
+      document.body.classList.remove("uiwaves-printing");
       window.removeEventListener("afterprint", cleanup);
     };
     window.addEventListener("afterprint", cleanup, { once: true });
@@ -499,6 +509,9 @@ export class HtmlTableAdapter {
   }
 
   public render(table: TableModel): void {
+    const appearance = table.appearance;
+    this.applyThemeClass(appearance.theme);
+
     const visibleColumns = table.columns
       .filter((column) => !column.removed && column.visible)
       .sort((a, b) => a.index - b.index);
@@ -522,21 +535,23 @@ export class HtmlTableAdapter {
         th.style.textAlign = column.align;
       }
       th.title = column.name;
-      const isSorted = this.sortedColumnId === column.id;
+      const isSorted = table.sortedBy?.columnId === column.id;
+      const direction = isSorted ? table.sortedBy?.direction : undefined;
       const sortButton = DOMUtils.createElement("button", "uiwaves-sort-button");
       sortButton.type = "button";
-      sortButton.setAttribute("aria-label", `Sort ${column.name} ${isSorted && this.sortDirection === "ascending" ? "descending" : "ascending"}`);
-      th.setAttribute("aria-sort", isSorted ? this.sortDirection ?? "none" : "none");
+      sortButton.setAttribute("aria-label", `Sort ${column.name} ${direction === "ascending" ? "descending" : "ascending"}`);
+      th.setAttribute("aria-sort", direction ?? "none");
+      if (isSorted) {
+        th.classList.add("uiwaves-sorted");
+      }
       const label = DOMUtils.createElement("span", "uiwaves-sort-label", column.name);
       const indicator = DOMUtils.createElement("span", "uiwaves-sort-indicator");
-      indicator.dataset.indicator = isSorted ? (this.sortDirection === "ascending" ? "↑" : "↓") : "↕";
+      indicator.dataset.indicator = direction ? (direction === "ascending" ? "\u2191" : "\u2193") : "\u2195";
       indicator.setAttribute("aria-hidden", "true");
       sortButton.append(label, indicator);
       sortButton.addEventListener("click", () => {
-        const direction = this.sortedColumnId === column.id && this.sortDirection === "ascending"
-          ? "descending"
-          : "ascending";
-        this.sort(table, column.name, direction);
+        const nextDirection = direction === "ascending" ? "descending" : "ascending";
+        this.sort(table, column.name, nextDirection);
       });
       th.appendChild(sortButton);
       const resizer = DOMUtils.createElement("span", "uiwaves-column-resizer");
@@ -546,29 +561,20 @@ export class HtmlTableAdapter {
       if (column.frozen) {
         th.classList.add("uiwaves-frozen");
       }
-      if (this.headerTextColor) {
-        th.style.color = this.headerTextColor;
-      }
-      if (this.headerBackgroundColor) {
-        th.style.backgroundColor = this.headerBackgroundColor;
-      }
-      if (this.headerBold) {
-        th.style.fontWeight = "700";
-      }
-      if (this.tableBorderColor) {
-        th.style.borderColor = this.tableBorderColor;
-      }
+      this.applyHeaderAppearance(th, appearance);
       headerRow.appendChild(th);
     });
     header.appendChild(headerRow);
 
-    const filterRow = DOMUtils.createElement("tr", "uiwaves-column-filter-row");
-    visibleColumns.forEach((column) => {
-      const filterCell = DOMUtils.createElement("th", "uiwaves-column-filter-cell");
-      filterCell.appendChild(this.createColumnFilter(table, column));
-      filterRow.appendChild(filterCell);
-    });
-    header.appendChild(filterRow);
+    if (visibleColumns.length > 0) {
+      const filterRow = DOMUtils.createElement("tr", "uiwaves-column-filter-row");
+      visibleColumns.forEach((column) => {
+        const filterCell = DOMUtils.createElement("th", "uiwaves-column-filter-cell");
+        filterCell.appendChild(this.createColumnFilter(table, column));
+        filterRow.appendChild(filterCell);
+      });
+      header.appendChild(filterRow);
+    }
 
     const body = DOMUtils.createElement("tbody");
     const visibleRows = table.rows.filter((row) => row.visible);
@@ -577,44 +583,99 @@ export class HtmlTableAdapter {
       const grouped = this.groupRows(visibleRows, table.groupedBy);
       grouped.forEach(([key, rows]) => {
         const groupRow = DOMUtils.createElement("tr", "uiwaves-group-row");
-        const groupCell = DOMUtils.createElement("td", "uiwaves-group-cell", key || "(empty)");
+        const groupCell = DOMUtils.createElement("td", "uiwaves-group-cell");
         groupCell.colSpan = visibleColumns.length;
+        groupCell.append(
+          DOMUtils.createElement("span", "uiwaves-group-label", key || "(empty)"),
+          DOMUtils.createElement("span", "uiwaves-group-count", String(rows.length))
+        );
         groupRow.appendChild(groupCell);
         body.appendChild(groupRow);
 
         rows.forEach((row) => {
-          body.appendChild(this.createDataRow(row, visibleColumns));
+          body.appendChild(this.createDataRow(row, visibleColumns, appearance));
         });
       });
     } else {
       visibleRows.forEach((row) => {
-        body.appendChild(this.createDataRow(row, visibleColumns));
+        body.appendChild(this.createDataRow(row, visibleColumns, appearance));
       });
+    }
+
+    if (visibleRows.length === 0) {
+      const emptyRow = DOMUtils.createElement("tr", "uiwaves-empty-row");
+      const emptyCell = DOMUtils.createElement(
+        "td",
+        "uiwaves-empty",
+        table.rows.length === 0
+          ? "No data yet. Load JSON or an API from the assistant to get started."
+          : "No rows match the current filters."
+      );
+      emptyCell.colSpan = Math.max(1, visibleColumns.length);
+      emptyRow.appendChild(emptyCell);
+      body.appendChild(emptyRow);
     }
 
     this.tableElement.innerHTML = "";
     this.tableElement.appendChild(colgroup);
     this.tableElement.appendChild(header);
     this.tableElement.appendChild(body);
-    this.tableElement.style.borderColor = this.tableBorderColor ?? "";
+    this.tableElement.style.borderColor = appearance.tableBorderColor ?? "";
+  }
+
+  private applyThemeClass(themeName: string | undefined): void {
+    const theme = getTheme(themeName) ?? getTheme(DEFAULT_THEME);
+    const nextClass = this.styled && theme ? `uiwaves-theme-${theme.name}` : "";
+    if (nextClass === this.appliedThemeClass) {
+      return;
+    }
+    if (this.appliedThemeClass) {
+      this.root.classList.remove(this.appliedThemeClass);
+      this.tableElement.classList.remove(this.appliedThemeClass);
+    }
+    if (nextClass) {
+      this.root.classList.add(nextClass);
+      // kept on the table too for backwards compatibility with selectors like `table.uiwaves-theme-dark`
+      this.tableElement.classList.add(nextClass);
+    }
+    this.root.dataset.theme = theme?.name ?? "";
+    this.appliedThemeClass = nextClass;
+  }
+
+  private applyHeaderAppearance(cell: HTMLTableCellElement, appearance: TableAppearance): void {
+    if (appearance.headerTextColor) {
+      cell.style.color = appearance.headerTextColor;
+    }
+    if (appearance.headerBackgroundColor) {
+      cell.style.background = appearance.headerBackgroundColor;
+    }
+    if (appearance.headerBold) {
+      cell.style.fontWeight = "700";
+    }
+    if (appearance.tableBorderColor) {
+      cell.style.borderColor = appearance.tableBorderColor;
+    }
   }
 
   private readHeaders(): string[] {
-    const ths = Array.from(this.tableElement.querySelectorAll("thead th"));
+    const headerRow = this.tableElement.querySelector("thead tr:not(.uiwaves-column-filter-row)");
+    const ths = headerRow ? Array.from(headerRow.querySelectorAll("th")) : [];
     if (ths.length > 0) {
       return ths.map((th) => (th.textContent ?? "").trim());
     }
 
     const firstRow = this.tableElement.querySelector("tr");
     if (!firstRow) {
-      throw new Error("No rows found in table.");
+      // An empty <table> is valid: columns arrive later via loadFromApi().
+      return [];
     }
     return Array.from(firstRow.querySelectorAll("th, td")).map((cell) => (cell.textContent ?? "").trim());
   }
 
   private readRows(columns: Column[]): Row[] {
     const bodyRows = Array.from(this.tableElement.querySelectorAll("tbody tr"));
-    const candidateRows = bodyRows.length > 0 ? bodyRows : Array.from(this.tableElement.querySelectorAll("tr")).slice(1);
+    const candidateRows = (bodyRows.length > 0 ? bodyRows : Array.from(this.tableElement.querySelectorAll("tr")).slice(1))
+      .filter((tr) => !tr.matches(".uiwaves-group-row, .uiwaves-empty-row, .uiwaves-column-filter-row"));
 
     return candidateRows.map((tr, index) => {
       const cells = Array.from(tr.querySelectorAll("td, th"));
@@ -663,7 +724,7 @@ export class HtmlTableAdapter {
     return column;
   }
 
-  private createDataRow(row: Row, visibleColumns: Column[]): HTMLTableRowElement {
+  private createDataRow(row: Row, visibleColumns: Column[], appearance: TableAppearance): HTMLTableRowElement {
     const tr = DOMUtils.createElement("tr");
     if (this.rowDoubleClickHandler) {
       tr.addEventListener("dblclick", () => {
@@ -698,8 +759,8 @@ export class HtmlTableAdapter {
       if (style?.fontWeight) {
         td.style.fontWeight = style.fontWeight;
       }
-      if (this.tableBorderColor) {
-        td.style.borderColor = this.tableBorderColor;
+      if (appearance.tableBorderColor) {
+        td.style.borderColor = appearance.tableBorderColor;
       }
       tr.appendChild(td);
     });
@@ -718,7 +779,10 @@ export class HtmlTableAdapter {
       .sort((left, right) => left.localeCompare(right));
 
     input.type = "text";
-    input.placeholder = "Search...";
+    // size=1 stops the input's default 20-character width from inflating every column
+    input.size = 1;
+    input.placeholder = "Filter…";
+    input.setAttribute("aria-label", `Filter ${column.name}`);
     input.setAttribute("autocomplete", "off");
 
     const renderSuggestions = (query: string): void => {
@@ -733,11 +797,19 @@ export class HtmlTableAdapter {
           option.addEventListener("mousedown", (event) => event.preventDefault());
           option.addEventListener("click", () => {
             selected.push(value);
-            this.setColumnFilter(table, column.id, selected);
+            this.applyUserColumnFilter(table, column.id, selected);
           });
           suggestions.appendChild(option);
         });
-      suggestions.classList.toggle("open", suggestions.childElementCount > 0);
+      const open = suggestions.childElementCount > 0;
+      suggestions.classList.toggle("open", open);
+      if (open) {
+        // fixed positioning keeps the list visible even when the table is short or scrolled
+        const rect = input.getBoundingClientRect();
+        suggestions.style.top = `${rect.bottom + 4}px`;
+        suggestions.style.left = `${rect.left}px`;
+        suggestions.style.width = `${Math.max(rect.width, 180)}px`;
+      }
     };
 
     selected.forEach((value) => {
@@ -748,7 +820,7 @@ export class HtmlTableAdapter {
       remove.title = `Remove ${value}`;
       remove.addEventListener("click", () => {
         const nextValues = selected.filter((selectedValue) => selectedValue !== value);
-        this.setColumnFilter(table, column.id, nextValues);
+        this.applyUserColumnFilter(table, column.id, nextValues);
       });
       chip.appendChild(remove);
       chips.appendChild(chip);
@@ -764,7 +836,7 @@ export class HtmlTableAdapter {
         if (matchingValue) {
           event.preventDefault();
           selected.push(matchingValue);
-          this.setColumnFilter(table, column.id, selected);
+          this.applyUserColumnFilter(table, column.id, selected);
         }
       }
     });
@@ -810,6 +882,7 @@ export class HtmlTableAdapter {
     const handleUp = (): void => {
       document.removeEventListener("mousemove", handleMove);
       document.removeEventListener("mouseup", handleUp);
+      this.userChangeHandler?.("columnResize");
     };
 
     document.addEventListener("mousemove", handleMove);
@@ -825,163 +898,5 @@ export class HtmlTableAdapter {
       map.set(key, bucket);
     });
     return Array.from(map.entries());
-  }
-
-  private injectTableStyles(): void {
-    DOMUtils.injectStyle(
-      "uiwaves-table-styles",
-      `
-      .uiwaves-table-scroll {
-        width: 100%;
-        overflow-x: auto;
-      }
-      .uiwaves-highlight { background: #ffefad; }
-      .uiwaves-col-header, .uiwaves-cell {
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .uiwaves-sort-button {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        width: 100%;
-        border: 0;
-        padding: 0;
-        background: transparent;
-        color: inherit;
-        font: inherit;
-        text-align: inherit;
-        cursor: pointer;
-      }
-      .uiwaves-sort-indicator {
-        flex: 0 0 auto;
-        opacity: 0.7;
-      }
-      .uiwaves-sort-indicator::before {
-        content: attr(data-indicator);
-      }
-      .uiwaves-column-filter-cell {
-        position: static;
-        padding: 4px;
-        background: #f8fbfd;
-      }
-      .uiwaves-column-filter {
-        position: relative;
-        display: flex;
-        gap: 3px;
-        min-width: 0;
-        align-items: center;
-      }
-      .uiwaves-column-filter-chips {
-        display: contents;
-      }
-      .uiwaves-column-filter-input {
-        box-sizing: border-box;
-        width: 100%;
-        min-width: 40px;
-        border: 1px solid #c7d6e3;
-        border-radius: 5px;
-        padding: 4px 6px;
-        background: #fff;
-        font: inherit;
-      }
-      .uiwaves-column-filter-chip {
-        display: inline-flex;
-        align-items: center;
-        max-width: 100%;
-        gap: 3px;
-        padding: 2px 4px;
-        border-radius: 4px;
-        background: #d9f1f3;
-        color: #17464b;
-        font-size: 11px;
-      }
-      .uiwaves-column-filter-remove {
-        border: 0;
-        padding: 0 2px;
-        background: transparent;
-        color: inherit;
-        cursor: pointer;
-      }
-      .uiwaves-column-filter-suggestions {
-        position: absolute;
-        top: 100%;
-        left: 0;
-        right: 0;
-        z-index: 20;
-        display: none;
-        max-height: 160px;
-        overflow-y: auto;
-        border: 1px solid #c7d6e3;
-        background: #fff;
-        box-shadow: 0 4px 12px rgba(23, 39, 54, 0.16);
-      }
-      .uiwaves-column-filter-suggestions.open { display: block; }
-      .uiwaves-column-filter-option {
-        display: block;
-        width: 100%;
-        border: 0;
-        padding: 6px 8px;
-        background: #fff;
-        text-align: left;
-        cursor: pointer;
-      }
-      .uiwaves-column-filter-option:hover { background: #eef8f9; }
-      .uiwaves-column-resizer {
-        position: absolute;
-        top: 0;
-        right: 0;
-        width: 6px;
-        height: 100%;
-        cursor: col-resize;
-        user-select: none;
-      }
-      .uiwaves-group-row .uiwaves-group-cell {
-        font-weight: 600;
-        background: #f2f7fb;
-      }
-      .uiwaves-frozen {
-        position: sticky;
-        left: 0;
-        background: #fff;
-        z-index: 2;
-      }
-      .uiwaves-col-header.uiwaves-frozen {
-        z-index: 6;
-      }
-      .uiwaves-cards-container {
-        display: grid;
-        gap: 10px;
-        margin-top: 12px;
-      }
-      .uiwaves-card {
-        border: 1px solid #dbe7f2;
-        border-radius: 10px;
-        padding: 10px;
-        background: #ffffff;
-      }
-      .uiwaves-card-line {
-        display: flex;
-        gap: 8px;
-        margin-bottom: 4px;
-      }
-      .uiwaves-card-key {
-        font-weight: 600;
-      }
-      .uiwaves-theme-light { background: #ffffff; color: #172736; }
-      .uiwaves-theme-dark { background: #1f2530; color: #f2f6fb; }
-      .uiwaves-theme-dark th, .uiwaves-theme-dark td { border-color: #2e3a48; }
-      .uiwaves-theme-dark th { background: #1f2530; color: #f2f6fb; }
-      .uiwaves-theme-blue { background: #f1f7ff; color: #0f3150; }
-      .uiwaves-theme-green { background: #f1fbf4; color: #18462b; }
-      .uiwaves-theme-corporate { background: #ffffff; color: #1f2f3f; font-family: "Segoe UI", sans-serif; }
-      .uiwaves-theme-professional { background: #fcfcfc; color: #2a2a2a; }
-      .uiwaves-theme-modern { background: #ffffff; color: #111827; border-radius: 10px; overflow: hidden; }
-      .uiwaves-theme-minimal { background: #ffffff; color: #222; border-color: #eee; }
-      .uiwaves-theme-glass { background: rgba(255,255,255,0.75); backdrop-filter: blur(8px); }
-      .uiwaves-theme-neumorphism { background: #eef2f6; box-shadow: 8px 8px 18px #d6dce3, -8px -8px 18px #ffffff; }
-      `
-    );
   }
 }

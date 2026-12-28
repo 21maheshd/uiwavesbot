@@ -1,4 +1,5 @@
-import type { Intent, ThemePreset } from "../models/Intent";
+import type { Intent } from "../models/Intent";
+import { findThemeInText } from "../core/Themes";
 import type { CommandRegistry } from "../core/CommandRegistry";
 import { IntentFactory } from "./IntentFactory";
 import type { PromptParser } from "./PromptParser";
@@ -10,19 +11,6 @@ const SYNONYMS: Record<string, string> = {
 };
 
 const DIRECTION_WORDS = new Set(["ascending", "descending"]);
-
-const THEME_KEYWORDS: Array<{ tokens: string[]; preset: ThemePreset }> = [
-  { tokens: ["dark"], preset: "dark" },
-  { tokens: ["light"], preset: "light" },
-  { tokens: ["blue"], preset: "blue" },
-  { tokens: ["green"], preset: "green" },
-  { tokens: ["corporate"], preset: "corporate" },
-  { tokens: ["professional"], preset: "professional" },
-  { tokens: ["modern"], preset: "modern" },
-  { tokens: ["minimal"], preset: "minimal" },
-  { tokens: ["glassmorphism"], preset: "glassmorphism" },
-  { tokens: ["neumorphism"], preset: "neumorphism" }
-];
 
 const THEME_VERBS = ["change", "make", "apply", "use", "set", "switch"];
 
@@ -267,27 +255,20 @@ export class RegexParser implements PromptParser {
   }
 
   private parseTheme(normalized: string, raw: string): Intent {
-    const matched = THEME_KEYWORDS.find(({ tokens }) =>
-      tokens.every((token) => normalized.includes(token))
-    );
-
     return IntentFactory.create({
       action: "applyTheme",
       rawPrompt: raw,
-      themePreset: matched?.preset
+      themePreset: findThemeInText(normalized)?.name
     });
   }
 
   private parseThemeFallback(normalized: string, raw: string): Intent | undefined {
-    const hasThemeVerb = THEME_VERBS.some((verb) => normalized.includes(verb));
+    const hasThemeVerb = THEME_VERBS.some((verb) => new RegExp(`\\b${verb}\\b`).test(normalized));
     if (!hasThemeVerb) {
       return undefined;
     }
 
-    const matched = THEME_KEYWORDS.find(({ tokens }) =>
-      tokens.every((token) => normalized.includes(token))
-    );
-
+    const matched = findThemeInText(normalized);
     if (!matched) {
       return undefined;
     }
@@ -295,7 +276,7 @@ export class RegexParser implements PromptParser {
     return IntentFactory.create({
       action: "applyTheme",
       rawPrompt: raw,
-      themePreset: matched.preset
+      themePreset: matched.name
     });
   }
 

@@ -1,0 +1,30 @@
+body {
+  margin: 0;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: #f6f8fc;
+  color: #0a1324;
+}
+
+.container { max-width: 1100px; margin: 0 auto; padding: 40px 20px 80px; }
+h1 { margin: 0 0 6px; letter-spacing: -0.03em; }
+h2 { margin: 40px 0 8px; font-size: 18px; }
+.lead { margin: 0 0 24px; color: #4a5872; max-width: 720px; line-height: 1.55; }
+code { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 0.9em; background: #e8edf7; padding: 1px 5px; border-radius: 5px; }
+
+.controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-bottom: 20px; }
+.group { background: #fff; border: 1px solid #dfe5f0; border-radius: 14px; padding: 14px 16px; }
+.label { display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #64748b; margin-bottom: 8px; }
+.hint { margin: 8px 0 0; font-size: 12.5px; color: #64748b; }
+
+.buttons, .segmented { display: flex; flex-wrap: wrap; gap: 6px; }
+button {
+  font: inherit; font-size: 13px; cursor: pointer;
+  border: 1px solid #d3dbea; background: #fff; color: #0a1324;
+  border-radius: 8px; padding: 6px 10px;
+}
+button:hover { border-color: #2563eb; color: #2563eb; }
+.segmented button.active { background: #0a1324; color: #fff; border-color: #0a1324; }
+
+.log { margin: 0; padding: 12px 16px 12px 36px; background: #0b1220; color: #cbd5e1; border-radius: 12px; font: 12.5px/1.6 "JetBrains Mono", ui-monospace, monospace; max-height: 240px; overflow: auto; }
+.log .ok { color: #5eead4; }
+.log .fail { color: #fca5a5; }

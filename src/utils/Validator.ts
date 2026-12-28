@@ -118,7 +118,7 @@ export class Validator {
     }
 
     if (intent.action === "applyTheme" && !intent.themePreset) {
-      errors.push("Theme command was not understood. Try 'Apply modern theme'.");
+      errors.push("Theme not recognized. Try 'Apply ocean theme' or 'Change to dark mode'.");
     }
 
     if (intent.action === "compareRecords") {

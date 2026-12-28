@@ -23,7 +23,14 @@ interface FloatingAssistantOptions {
   onReset: () => void;
 }
 
-type CommandTab = "default" | "theme";
+export type CommandTab = "default" | "theme";
+
+export interface AssistantFeatures {
+  cardsView?: boolean;
+  export?: boolean;
+  dataLoading?: boolean;
+  themes?: boolean;
+}
 
 interface RenderedCommandItem {
   view: HTMLElement;
@@ -52,6 +59,7 @@ export class FloatingAssistant {
   private readonly detailsResizeHandle: HTMLDivElement;
   private readonly cardsViewButton: HTMLButtonElement;
   private readonly exportMenu: HTMLDivElement;
+  private readonly exportWrap: HTMLDivElement;
 
   private isDraggingCommandsModal = false;
   private dragOffsetX = 0;
@@ -69,28 +77,42 @@ export class FloatingAssistant {
   private detailsResizeStartX = 0;
   private detailsResizeStartWidth = 420;
   private compareTabs: Array<{ title: string; fields: Array<{ title: string; value: string }> }> = [];
+  private readonly cleanupFns: Array<() => void> = [];
+  private readonly floatButton: HTMLButtonElement;
 
   public constructor(private readonly options: FloatingAssistantOptions) {
-    this.injectStyles();
 
-    this.root = DOMUtils.createElement("div", `uiwaves-assistant uiwaves-${options.position}`);
+    this.root = DOMUtils.createElement("div", `uiwaves-assistant uiwaves-ui uiwaves-${options.position}`);
     this.root.dataset.theme = options.theme;
 
-    const button = DOMUtils.createElement("button", "uiwaves-float-btn", "UWBot");
+    const button = DOMUtils.createElement("button", "uiwaves-float-btn") as HTMLButtonElement;
     button.type = "button";
-    button.title = "Open/Close";
+    button.title = "UWBot";
+    button.setAttribute("aria-label", "Open UWBot assistant");
+    button.setAttribute("aria-expanded", "false");
+    button.append(DOMUtils.createElement("span", "uiwaves-float-mark", "UW"));
+    this.floatButton = button;
 
     this.panel = DOMUtils.createElement("div", "uiwaves-panel");
+    this.panel.setAttribute("role", "dialog");
+    this.panel.setAttribute("aria-label", "UWBot assistant");
     const header = DOMUtils.createElement("div", "uiwaves-header");
-    const title = DOMUtils.createElement("h3", "uiwaves-title", "UW Bot");
+    const titleWrap = DOMUtils.createElement("div", "uiwaves-title-wrap");
+    const brand = DOMUtils.createElement("span", "uiwaves-brand-mark", "UW");
+    const titleText = DOMUtils.createElement("div", "uiwaves-title-text");
+    const title = DOMUtils.createElement("h3", "uiwaves-title", "UWBot");
+    const status = DOMUtils.createElement("span", "uiwaves-status", "Runs locally");
+    titleText.append(title, status);
+    titleWrap.append(brand, titleText);
     const headerActions = DOMUtils.createElement("div", "uiwaves-header-actions");
 
     this.cardsViewButton = DOMUtils.createElement(
       "button",
-      "uiwaves-toggle-cards",
-      "Cards View"
+      "uiwaves-chip-btn uiwaves-toggle-cards",
+      "Cards"
     ) as HTMLButtonElement;
     this.cardsViewButton.type = "button";
+    this.cardsViewButton.title = "Toggle cards view";
     this.cardsViewButton.addEventListener("click", () => {
       const enabled = options.onToggleCardsView();
       this.refreshCardsViewButtonState(enabled);
@@ -98,18 +120,23 @@ export class FloatingAssistant {
     });
 
     const exportWrap = DOMUtils.createElement("div", "uiwaves-export-wrap");
-    const exportButton = DOMUtils.createElement("button", "uiwaves-export-btn", "Export") as HTMLButtonElement;
+    this.exportWrap = exportWrap;
+    const exportButton = DOMUtils.createElement("button", "uiwaves-chip-btn uiwaves-export-btn", "Export") as HTMLButtonElement;
     exportButton.type = "button";
+    exportButton.setAttribute("aria-haspopup", "menu");
     this.exportMenu = DOMUtils.createElement("div", "uiwaves-export-menu");
+    this.exportMenu.setAttribute("role", "menu");
 
     const pdfOption = DOMUtils.createElement("button", "uiwaves-export-option", "PDF") as HTMLButtonElement;
     pdfOption.type = "button";
+    pdfOption.setAttribute("role", "menuitem");
     pdfOption.addEventListener("click", async () => {
       await this.handleExport("pdf");
     });
 
-    const excelOption = DOMUtils.createElement("button", "uiwaves-export-option", "Excel") as HTMLButtonElement;
+    const excelOption = DOMUtils.createElement("button", "uiwaves-export-option", "Excel (CSV)") as HTMLButtonElement;
     excelOption.type = "button";
+    excelOption.setAttribute("role", "menuitem");
     excelOption.addEventListener("click", async () => {
       await this.handleExport("excel");
     });
@@ -122,26 +149,37 @@ export class FloatingAssistant {
       this.exportMenu.classList.toggle("open");
     });
 
-    document.addEventListener("click", () => {
+    this.listen(document, "click", () => {
       this.exportMenu.classList.remove("open");
     });
 
     button.addEventListener("mousedown", (event) => this.onPopupDragStart(event));
-    document.addEventListener("mousemove", (event) => this.onPopupDragMove(event));
-    document.addEventListener("mouseup", () => this.onPopupDragEnd());
+    this.listen(document, "mousemove", (event) => this.onPopupDragMove(event as MouseEvent));
+    this.listen(document, "mouseup", () => this.onPopupDragEnd());
 
-    const viewCommandsButton = DOMUtils.createElement("button", "uiwaves-view-commands", "View Commands");
+    const viewCommandsButton = DOMUtils.createElement("button", "uiwaves-chip-btn uiwaves-view-commands", "Commands");
     viewCommandsButton.type = "button";
+    viewCommandsButton.title = "View supported commands";
     viewCommandsButton.addEventListener("click", () => {
-      this.openCommandsModal();
+      this.showCommands("default");
     });
 
-    headerActions.append(this.cardsViewButton, exportWrap, viewCommandsButton);
-    header.append(title, headerActions);
+    const closePanelButton = DOMUtils.createElement("button", "uiwaves-icon-btn uiwaves-panel-close", "\u00d7") as HTMLButtonElement;
+    closePanelButton.type = "button";
+    closePanelButton.setAttribute("aria-label", "Close assistant");
+    closePanelButton.addEventListener("click", () => this.close());
 
-    const subtitle = DOMUtils.createElement("p", "uiwaves-subtitle", "Prompt how you want to manipulate the table or request data from JSON data/API.");
+    headerActions.append(this.cardsViewButton, exportWrap, viewCommandsButton);
+    header.append(titleWrap, closePanelButton, headerActions);
+
+    const subtitle = DOMUtils.createElement(
+      "p",
+      "uiwaves-subtitle",
+      "Ask in plain English to sort, filter, group or style this table, or load data from JSON or an API."
+    );
 
     this.history = DOMUtils.createElement("ul", "uiwaves-history");
+    this.history.setAttribute("aria-live", "polite");
     this.promptInput = new PromptInput({
       onSubmitPrompt: (prompt) => {
         this.addHistory(`> ${prompt}`);
@@ -199,6 +237,8 @@ export class FloatingAssistant {
 
     const detailsPanelParts = this.createDetailsPanel();
     this.detailsPanel = detailsPanelParts.panel;
+    this.detailsPanel.classList.add("uiwaves-ui");
+    this.detailsPanel.dataset.theme = options.theme;
     this.detailsHeading = detailsPanelParts.heading;
     this.detailsTabs = detailsPanelParts.tabs;
     this.detailsBody = detailsPanelParts.body;
@@ -206,27 +246,146 @@ export class FloatingAssistant {
     document.body.appendChild(this.detailsPanel);
 
     this.commandsDragHandle.addEventListener("mousedown", (event) => this.onCommandsModalDragStart(event));
-    document.addEventListener("mousemove", (event) => this.onCommandsModalDragMove(event));
-    document.addEventListener("mouseup", () => this.onCommandsModalDragEnd());
+    this.listen(document, "mousemove", (event) => this.onCommandsModalDragMove(event as MouseEvent));
+    this.listen(document, "mouseup", () => this.onCommandsModalDragEnd());
     this.detailsResizeHandle.addEventListener("mousedown", (event) => this.onDetailsResizeStart(event));
-    document.addEventListener("mousemove", (event) => this.onDetailsResizeMove(event));
-    document.addEventListener("mouseup", () => this.onDetailsResizeEnd());
+    this.listen(document, "mousemove", (event) => this.onDetailsResizeMove(event as MouseEvent));
+    this.listen(document, "mouseup", () => this.onDetailsResizeEnd());
+    this.listen(document, "keydown", (event) => {
+      if ((event as KeyboardEvent).key !== "Escape") {
+        return;
+      }
+      if (this.commandsModal.classList.contains("open")) {
+        this.hideCommands();
+      } else if (this.detailsPanel.classList.contains("open")) {
+        this.closeDetailsPanel();
+      }
+    });
 
     button.addEventListener("click", () => {
       if (this.suppressNextButtonClick) {
         this.suppressNextButtonClick = false;
         return;
       }
-
-      this.refreshCardsViewButtonState(options.onIsCardsViewEnabled());
-      this.panel.classList.toggle("open");
+      this.toggle();
     });
 
     document.body.appendChild(this.root);
     this.positionAtTableTopRight();
-    window.addEventListener("resize", () => this.positionAtTableTopRight());
-    window.addEventListener("scroll", () => this.positionAtTableTopRight(), { passive: true });
+    this.listen(window, "resize", () => {
+      this.positionAtTableTopRight();
+      this.placePanel();
+    });
+    this.listen(window, "scroll", () => {
+      this.positionAtTableTopRight();
+      this.placePanel();
+    }, { passive: true });
     this.toast = new Toast(this.root);
+  }
+
+  /** Opens the assistant panel. */
+  public open(): void {
+    this.refreshCardsViewButtonState(this.options.onIsCardsViewEnabled());
+    this.panel.classList.add("open");
+    this.floatButton.setAttribute("aria-expanded", "true");
+    this.placePanel();
+  }
+
+  /** Flips the panel above/left of the button when there is not enough room below/right. */
+  private placePanel(): void {
+    if (!this.isOpen()) {
+      return;
+    }
+    const buttonRect = this.floatButton.getBoundingClientRect();
+    const panelHeight = this.panel.offsetHeight || 560;
+    const panelWidth = this.panel.offsetWidth || 400;
+    const spaceBelow = window.innerHeight - buttonRect.bottom;
+    const spaceAbove = buttonRect.top;
+    this.panel.classList.toggle("uiwaves-panel-up", spaceBelow < panelHeight + 16 && spaceAbove > spaceBelow);
+    this.panel.classList.toggle("uiwaves-panel-start", buttonRect.right - panelWidth < 8);
+  }
+
+  /** Closes the assistant panel. */
+  public close(): void {
+    this.panel.classList.remove("open");
+    this.floatButton.setAttribute("aria-expanded", "false");
+  }
+
+  /** Toggles the assistant panel and returns whether it is now open. */
+  public toggle(): boolean {
+    if (this.isOpen()) {
+      this.close();
+    } else {
+      this.open();
+    }
+    return this.isOpen();
+  }
+
+  public isOpen(): boolean {
+    return this.panel.classList.contains("open");
+  }
+
+  /** Opens the commands catalog on the given tab. */
+  public showCommands(tab: CommandTab = "default"): void {
+    this.activeCommandsTab = tab;
+    this.renderCommandsForActiveTab();
+    this.commandsModal.classList.add("open");
+    this.centerCommandsModal();
+  }
+
+  /** Closes the commands catalog. */
+  public hideCommands(): void {
+    this.closeCommandsModal();
+  }
+
+  public isCommandsOpen(): boolean {
+    return this.commandsModal.classList.contains("open");
+  }
+
+  /** Opens the panel, optionally pre-fills the command input, and focuses it. */
+  public focusPrompt(text?: string): void {
+    this.open();
+    if (text !== undefined) {
+      this.promptInput.setCommandValue(text);
+    }
+    this.promptInput.focusCommandInput();
+  }
+
+  /** Shows or hides optional controls (used by permissions). */
+  public setFeatures(features: AssistantFeatures): void {
+    this.cardsViewButton.hidden = features.cardsView === false;
+    this.exportWrap.hidden = features.export === false;
+    this.themeTabButton.hidden = features.themes === false;
+    this.promptInput.setDataLoadingVisible(features.dataLoading !== false);
+    if (features.themes === false && this.activeCommandsTab === "theme") {
+      this.activeCommandsTab = "default";
+      this.refreshCommands();
+    }
+  }
+
+  /** Re-renders the commands catalog if it is open (e.g. after new data is loaded). */
+  public refreshCommands(): void {
+    if (this.isCommandsOpen()) {
+      this.renderCommandsForActiveTab();
+    }
+  }
+
+  private listen(
+    target: Document | Window,
+    type: string,
+    handler: (event: Event) => void,
+    options?: AddEventListenerOptions
+  ): void {
+    target.addEventListener(type, handler, options);
+    this.cleanupFns.push(() => target.removeEventListener(type, handler, options));
+  }
+
+  private closeDetailsPanel(): void {
+    this.detailsPanel.classList.remove("open", "compare-mode");
+    this.compareTabs = [];
+    this.detailsTabs.innerHTML = "";
+    this.detailsTabs.style.display = "none";
+    this.detailsBody.style.display = "grid";
   }
 
   public addHistory(text: string): void {
@@ -239,6 +398,7 @@ export class FloatingAssistant {
   }
 
   public destroy(): void {
+    this.cleanupFns.splice(0).forEach((cleanup) => cleanup());
     this.detailsPanel.remove();
     this.root.remove();
   }
@@ -266,627 +426,6 @@ export class FloatingAssistant {
     this.renderCompareTabs();
   }
 
-  private injectStyles(): void {
-    DOMUtils.injectStyle(
-      "uiwaves-ui-styles",
-      `
-      .uiwaves-assistant {
-        position: fixed;
-        z-index: 2147483000;
-        display: block;
-        font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
-        --aiv-bg: #ffffff;
-        --aiv-bg-soft: #f6fafe;
-        --aiv-border: #d4e0ec;
-        --aiv-text: #152433;
-        --aiv-muted: #5d7286;
-        --aiv-primary: #0f5b8d;
-        --aiv-primary-soft: #e9f3fc;
-        --aiv-shadow: 0 18px 44px rgba(18, 38, 58, 0.18);
-      }
-      .uiwaves-assistant[data-theme="dark"] .uiwaves-panel {
-        background: #121922;
-        color: #ecf3f9;
-        border-color: #263445;
-      }
-      .uiwaves-assistant[data-theme="auto"] .uiwaves-panel {
-        background: color-mix(in srgb, Canvas 95%, #d9e7f6);
-        color: CanvasText;
-      }
-      .uiwaves-bottom-right { right: 20px; bottom: 20px; }
-      .uiwaves-bottom-left { left: 20px; bottom: 20px; }
-      .uiwaves-float-btn {
-        width: 58px;
-        height: 58px;
-        border-radius: 50%;
-        border: 1px solid rgba(255, 255, 255, 0.35);
-        color: #fff;
-        background: radial-gradient(circle at 28% 20%, #0ac0cd, 44%, #31c0c3 100%);
-        font-weight: 700;
-        letter-spacing: 0.02em;
-        cursor: pointer;
-        box-shadow: 0 14px 30px rgba(15, 91, 141, 0.44);
-        transition: transform 140ms ease, box-shadow 140ms ease;
-      }
-      .uiwaves-float-btn:hover {
-        transform: translateY(-1px);
-        box-shadow: 0 16px 34px rgba(15, 91, 141, 0.52);
-      }
-      .uiwaves-panel {
-        display: none;
-        width: min(94vw, 392px);
-        position: absolute;
-        top: 20;
-        right: 58px;
-        margin-top: 0;
-        border-radius: 16px;
-        background: linear-gradient(180deg, var(--aiv-bg) 0%, #fbfdff 100%);
-        color: var(--aiv-text);
-        border: 1px solid var(--aiv-border);
-        box-shadow: var(--aiv-shadow);
-        padding: 14px;
-        backdrop-filter: blur(4px);
-      }
-      .uiwaves-panel.open {
-        display: block;
-        animation: uiwavesPanelIn 150ms ease-out;
-      }
-      @keyframes uiwavesPanelIn {
-        from { opacity: 0; transform: translateY(6px) scale(0.98); }
-        to { opacity: 1; transform: translateY(0) scale(1); }
-      }
-      .uiwaves-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        margin-bottom: 2px;
-        cursor: move;
-        user-select: none;
-      }
-      .uiwaves-header-actions {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-      }
-      .uiwaves-header-actions button {
-        cursor: pointer;
-      }
-      .uiwaves-export-wrap {
-        position: relative;
-      }
-      .uiwaves-export-btn {
-        border: 1px solid #c5d6e4;
-        background: #f8fbff;
-        color: #203548;
-        border-radius: 8px;
-        font-size: 12px;
-        padding: 7px 9px;
-        cursor: pointer;
-        font-weight: 600;
-      }
-      .uiwaves-export-menu {
-        position: absolute;
-        top: calc(100% + 6px);
-        right: 0;
-        min-width: 110px;
-        display: none;
-        background: #ffffff;
-        border: 1px solid #d7e3ee;
-        border-radius: 10px;
-        box-shadow: 0 14px 30px rgba(16, 30, 42, 0.22);
-        padding: 6px;
-        z-index: 4;
-      }
-      .uiwaves-export-menu.open {
-        display: grid;
-        gap: 4px;
-      }
-      .uiwaves-export-option {
-        border: 1px solid #d3dfeb;
-        background: #fff;
-        color: #1d2730;
-        border-radius: 7px;
-        font-size: 12px;
-        padding: 7px 8px;
-        cursor: pointer;
-        text-align: left;
-      }
-      .uiwaves-export-option:hover {
-        background: #f1f7fc;
-      }
-      .uiwaves-title { margin: 0; font-size: 16px; }
-      .uiwaves-toggle-cards {
-        border: 1px solid #c5d6e4;
-        background: #f8fbff;
-        color: #203548;
-        border-radius: 8px;
-        font-size: 12px;
-        padding: 7px 9px;
-        cursor: pointer;
-        white-space: nowrap;
-        font-weight: 600;
-      }
-      .uiwaves-toggle-cards.active {
-        border-color: #0f5b8d;
-        background: linear-gradient(140deg, #0f5b8d, #146da6);
-        color: #ffffff;
-      }
-      .uiwaves-view-commands {
-        border: 1px solid #c5d6e4;
-        background: #f8fbff;
-        color: #203548;
-        border-radius: 8px;
-        font-size: 12px;
-        padding: 7px 9px;
-        cursor: pointer;
-        white-space: nowrap;
-        font-weight: 600;
-      }
-      .uiwaves-subtitle {
-        margin: 8px 0 12px;
-        font-size: 12px;
-        color: var(--aiv-muted);
-      }
-      .uiwaves-history {
-        list-style: none;
-        margin: 0 0 12px;
-        padding: 0;
-        max-height: 148px;
-        overflow: auto;
-        border: 1px solid #e1eaf2;
-        border-radius: 10px;
-        background: #f9fbfe;
-      }
-      .uiwaves-history-item {
-        font-size: 12px;
-        border-bottom: 1px dashed #d8e4ef;
-        padding: 7px 9px;
-      }
-      .uiwaves-history-item:last-child { border-bottom: 0; }
-      .uiwaves-prompt-wrap {
-        display: grid;
-        gap: 10px;
-      }
-      .uiwaves-api-section,
-      .uiwaves-command-section {
-        border: 1px solid #d7e3ee;
-        border-radius: 10px;
-        padding: 9px;
-        background: #fbfdff;
-      }
-      .uiwaves-input-wrap { display: flex; gap: 8px; margin-bottom: 0; }
-      .uiwaves-input {
-        width: 100%;
-        box-sizing: border-box;
-        border: 1px solid #c7d6e3;
-        border-radius: 8px;
-        padding: 9px;
-        background: #ffffff;
-        font: inherit;
-        line-height: 1.4;
-        resize: vertical;
-      }
-      .uiwaves-api-actions {
-        display: flex;
-        gap: 6px;
-      }
-      .uiwaves-send, .uiwaves-tool-btn {
-        border: 0;
-        background: #0ac0cd;
-        color: #fff;
-        border-radius: 8px;
-        padding: 8px 11px;
-        cursor: pointer;
-        font-weight: 600;
-        margin-top: 5px;
-      }
-      .uiwaves-advanced-btn {
-        border: 1px solid #c5d6e4;
-        background: #f8fbff;
-        color: #203548;
-        border-radius: 8px;
-        padding: 8px 10px;
-        cursor: pointer;
-        font-weight: 600;
-      }
-      .uiwaves-advanced-panel {
-        display: none;
-        margin-top: 8px;
-      }
-      .uiwaves-advanced-panel.open {
-        display: grid;
-        gap: 6px;
-      }
-      .uiwaves-field-label {
-        font-size: 11px;
-        color: #50626f;
-      }
-      .uiwaves-method,
-      .uiwaves-headers {
-        border: 1px solid #c5d3de;
-        border-radius: 8px;
-        padding: 7px 8px;
-        font: inherit;
-      }
-      .uiwaves-headers {
-        resize: vertical;
-        min-height: 68px;
-      }
-      .uiwaves-toolbar {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 7px;
-      }
-      .uiwaves-toast-wrap {
-        position: absolute;
-        right: 0;
-        bottom: 74px;
-        display: grid;
-        gap: 6px;
-      }
-      .uiwaves-toast {
-        background: linear-gradient(140deg, #0f5b8d, #146da6);
-        color: #fff;
-        padding: 9px 11px;
-        border-radius: 9px;
-        font-size: 12px;
-        box-shadow: 0 10px 20px rgba(15, 91, 141, 0.3);
-      }
-      .uiwaves-toast-error { background: #9f2f2f; }
-      .uiwaves-modal-backdrop {
-        position: fixed;
-        inset: 0;
-        background: rgba(11, 25, 36, 0.45);
-        display: none;
-        z-index: 10000;
-      }
-      .uiwaves-modal-backdrop.open {
-        display: block;
-      }
-      .uiwaves-modal {
-        position: absolute;
-        top: 8vh;
-        left: 50%;
-        transform: translateX(-50%);
-        width: min(92vw, 680px);
-        height: min(78vh, 760px);
-        background: linear-gradient(180deg, #ffffff 0%, #fbfdff 100%);
-        border-radius: 14px;
-        border: 1px solid #d6e3ee;
-        box-shadow: 0 20px 46px rgba(16, 30, 42, 0.26);
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
-      }
-      .uiwaves-modal-content {
-        padding: 14px 14px 10px;
-        overflow: auto;
-        flex: 1;
-      }
-      .uiwaves-modal-drag-handle {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 8px;
-        cursor: move;
-        user-select: none;
-        margin-bottom: 8px;
-      }
-      .uiwaves-modal-title {
-        margin: 0;
-        font-size: 15px;
-      }
-      .uiwaves-modal-drag-hint {
-        font-size: 11px;
-        color: #6f8090;
-      }
-      .uiwaves-modal-subtitle {
-        margin: 0 0 10px;
-        font-size: 12px;
-        color: #50626f;
-      }
-      .uiwaves-command-tabs {
-        display: flex;
-        gap: 8px;
-        margin: 0 0 10px;
-      }
-      .uiwaves-command-tab {
-        border: 1px solid #bfd0dd;
-        background: #f5f9fc;
-        color: #1d2730;
-        border-radius: 999px;
-        font-size: 12px;
-        padding: 6px 12px;
-        cursor: pointer;
-      }
-      .uiwaves-command-tab.active {
-        border-color: #07a0a8;
-        background: #07a0a8;
-        color: #fff;
-      }
-      .uiwaves-command-list {
-        margin: 0;
-        padding-left: 0;
-        display: grid;
-        gap: 5px;
-        font-size: 12px;
-        list-style: none;
-      }
-      .uiwaves-command-item {
-        border: 1px solid #d8e4ee;
-        border-radius: 8px;
-        padding: 9px;
-        display: grid;
-        grid-auto-flow: column;
-        gap: 8px;
-        background: #ffffff;
-      }
-      .uiwaves-command-text {
-        margin: 0;
-        color: #1d2730;
-        font-family: ui-monospace, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-      }
-      .uiwaves-command-text-editable {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex-wrap: wrap;
-      }
-      .uiwaves-inline-select,
-      .uiwaves-inline-input {
-        border: 1px solid #b9cadd;
-        border-radius: 6px;
-        font-size: 12px;
-        font-family: inherit;
-        background: #ffffff;
-        color: #1d2730;
-        height: 28px;
-        padding: 0 8px;
-      }
-      .uiwaves-inline-select {
-        min-width: 120px;
-      }
-      .uiwaves-inline-input {
-        width: 100px;
-      }
-      .uiwaves-command-actions {
-        display: flex;
-        justify-content: flex-end;
-        gap: 6px;
-        flex-wrap: wrap;
-      }
-      .uiwaves-command-action-btn {
-        border-radius: 6px;
-        border: 1px solid #b9c9d6;
-        padding: 6px 8px;
-        font-size: 11px;
-        cursor: pointer;
-        background: #fff;
-        color: #1d2730;
-        height: 2rem;
-      }
-      .run-btn{
-        border-color: #07a0a8;
-        background: #07a0a8;
-        color: #fff;
-      }
-      .uiwaves-modal-actions {
-        border-top: 1px solid #e4ecf2;
-        background: #fff;
-        padding: 10px 14px;
-        display: flex;
-        justify-content: flex-end;
-        gap: 8px;
-        position: sticky;
-        bottom: 0;
-      }
-      .uiwaves-modal-btn {
-        border-radius: 8px;
-        border: 1px solid #b9c9d6;
-        padding: 7px 10px;
-        font-size: 12px;
-        cursor: pointer;
-        background: #fff;
-        color: #1d2730;
-      }
-      .uiwaves-modal-btn.primary {
-        border: 0;
-        background: #0f5b8d;
-        color: #fff;
-      }
-      .uiwaves-details-panel {
-        position: fixed;
-        top: 0;
-        right: 0;
-        width: 420px;
-        max-width: 92vw;
-        min-width: 320px;
-        height: 100vh;
-        background: linear-gradient(180deg, #ffffff 0%, #fbfdff 100%);
-        border-left: 1px solid #d7e3ee;
-        box-shadow: -12px 0 30px rgba(16, 30, 42, 0.2);
-        transform: translateX(100%);
-        transition: transform 220ms ease;
-        z-index: 10001;
-        display: flex;
-        flex-direction: column;
-      }
-      .uiwaves-details-panel.compare-mode {
-        left: 0;
-        right: 0;
-        width: 100vw;
-        max-width: 100vw;
-        min-width: 100vw;
-        border-left: 0;
-        box-shadow: 0 0 0 1px #d7e3ee, 0 16px 36px rgba(16, 30, 42, 0.24);
-      }
-      .uiwaves-details-panel.open {
-        transform: translateX(0);
-      }
-      .uiwaves-details-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 8px;
-        padding: 14px;
-        border-bottom: 1px solid #e4ecf2;
-      }
-      .uiwaves-details-resize-handle {
-        position: absolute;
-        left: 0;
-        top: 0;
-        width: 10px;
-        height: 100%;
-        transform: translateX(-50%);
-        cursor: ew-resize;
-        background: transparent;
-      }
-      .uiwaves-details-panel.compare-mode .uiwaves-details-resize-handle {
-        display: none;
-      }
-      .uiwaves-details-heading {
-        margin: 0;
-        font-size: 16px;
-      }
-      .uiwaves-compare-tabs {
-        display: none;
-        gap: 12px;
-        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-        padding: 10px 14px;
-        border-bottom: 0;
-        background: #f7fbff;
-        overflow: auto;
-        flex: 1;
-      }
-      .uiwaves-compare-tab {
-        display: grid;
-        grid-template-rows: auto 1fr;
-        border: 1px solid #d4e0ec;
-        background: #ffffff;
-        color: #1d2730;
-        border-radius: 12px;
-        min-height: 240px;
-        overflow: hidden;
-        box-shadow: 0 8px 24px rgba(16, 30, 42, 0.12);
-      }
-      .uiwaves-compare-tab-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        padding: 10px 12px;
-        border-bottom: 1px solid #e7eef4;
-        background: linear-gradient(180deg, #f8fbff 0%, #f1f7fc 100%);
-      }
-      .uiwaves-compare-tab-label {
-        margin: 0;
-        font-size: 12px;
-        font-weight: 700;
-        color: #17324a;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .uiwaves-compare-tab-close {
-        border: 1px solid #c4d4e2;
-        background: #ffffff;
-        color: #274763;
-        cursor: pointer;
-        font-size: 16px;
-        line-height: 1;
-        width: 24px;
-        height: 24px;
-        border-radius: 50%;
-      }
-      .uiwaves-compare-tab-body {
-        padding: 10px;
-        overflow: auto;
-        display: grid;
-        gap: 8px;
-      }
-      .uiwaves-details-close {
-        border: 1px solid #b9c9d6;
-        background: #fff;
-        color: #1d2730;
-        width: 28px;
-        height: 28px;
-        border-radius: 50%;
-        cursor: pointer;
-        font-size: 18px;
-        line-height: 1;
-      }
-      .uiwaves-details-body {
-        padding: 12px 14px 18px;
-        overflow: auto;
-        display: grid;
-        gap: 10px;
-      }
-      .uiwaves-detail-item {
-        border: 1px solid #dde8f2;
-        border-radius: 10px;
-        padding: 10px;
-        background: linear-gradient(180deg, #ffffff 0%, #f8fbfe 100%);
-      }
-      .uiwaves-detail-title {
-        margin: 0 0 6px;
-        font-size: 11px;
-        color: #526575;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-      }
-      .uiwaves-detail-value {
-        margin: 0;
-        white-space: pre-wrap;
-        word-break: break-word;
-        font-family: "IBM Plex Mono", Menlo, Monaco, Consolas, "Courier New", monospace;
-        font-size: 12px;
-        color: #1d2730;
-      }
-      .uiwaves-detail-object-grid {
-        display: grid;
-        grid-template-columns: minmax(90px, 36%) 1fr;
-        border: 1px solid #dce5ec;
-        border-radius: 8px;
-        overflow: hidden;
-      }
-      .uiwaves-detail-object-key,
-      .uiwaves-detail-object-value {
-        padding: 8px;
-        border-bottom: 1px solid #e8eff5;
-      }
-      .uiwaves-detail-object-key {
-        background: #eef5fb;
-        font-size: 11px;
-        color: #425566;
-        font-weight: 600;
-      }
-      .uiwaves-detail-object-value {
-        background: #ffffff;
-        font-size: 12px;
-        color: #1d2730;
-        white-space: pre-wrap;
-        word-break: break-word;
-      }
-      .uiwaves-detail-object-grid > div:nth-last-child(-n + 2) {
-        border-bottom: 0;
-      }
-      .uiwaves-detail-list {
-        margin: 0;
-        padding-left: 18px;
-        display: grid;
-        gap: 6px;
-      }
-      .uiwaves-detail-list-item {
-        font-size: 12px;
-        color: #1d2730;
-        white-space: pre-wrap;
-        word-break: break-word;
-      }
-      `
-    );
-  }
-
   private createCommandsModal(): {
     backdrop: HTMLDivElement;
     dialog: HTMLDivElement;
@@ -900,8 +439,8 @@ export class FloatingAssistant {
     const modal = DOMUtils.createElement("div", "uiwaves-modal");
     const content = DOMUtils.createElement("div", "uiwaves-modal-content");
     const dragHandle = DOMUtils.createElement("div", "uiwaves-modal-drag-handle");
-    const title = DOMUtils.createElement("h4", "uiwaves-modal-title", "Supported Commands");
-    const dragHint = DOMUtils.createElement("span", "uiwaves-modal-drag-hint", "Drag");
+    const title = DOMUtils.createElement("h4", "uiwaves-modal-title", "Commands");
+    const dragHint = DOMUtils.createElement("span", "uiwaves-modal-drag-hint", "Drag to move");
     dragHandle.append(title, dragHint);
     const subtitle = DOMUtils.createElement(
       "p",
@@ -910,9 +449,9 @@ export class FloatingAssistant {
     ) as HTMLParagraphElement;
 
     const tabWrap = DOMUtils.createElement("div", "uiwaves-command-tabs");
-    const defaultTabButton = DOMUtils.createElement("button", "uiwaves-command-tab active", "Default") as HTMLButtonElement;
+    const defaultTabButton = DOMUtils.createElement("button", "uiwaves-command-tab active", "Table commands") as HTMLButtonElement;
     defaultTabButton.type = "button";
-    const themeTabButton = DOMUtils.createElement("button", "uiwaves-command-tab", "Change Theme") as HTMLButtonElement;
+    const themeTabButton = DOMUtils.createElement("button", "uiwaves-command-tab", "Themes") as HTMLButtonElement;
     themeTabButton.type = "button";
     tabWrap.append(defaultTabButton, themeTabButton);
 
@@ -927,7 +466,7 @@ export class FloatingAssistant {
       this.notify("Undo complete");
     });
 
-    const closeButton = DOMUtils.createElement("button", "uiwaves-modal-btn", "Close");
+    const closeButton = DOMUtils.createElement("button", "uiwaves-modal-btn primary", "Done");
     closeButton.type = "button";
     closeButton.addEventListener("click", () => this.closeCommandsModal());
 
@@ -945,13 +484,6 @@ export class FloatingAssistant {
     return { backdrop, dialog: modal, list, dragHandle, subtitle, defaultTabButton, themeTabButton };
   }
 
-  private openCommandsModal(): void {
-    this.activeCommandsTab = "default";
-    this.renderCommandsForActiveTab();
-
-    this.commandsModal.classList.add("open");
-    this.centerCommandsModal();
-  }
 
   private renderCommandsForActiveTab(): void {
     const commands =
@@ -965,7 +497,7 @@ export class FloatingAssistant {
     this.commandsSubtitle.textContent =
       this.activeCommandsTab === "default"
         ? "Generated from current table columns."
-        : "Theme prompts for visual styling.";
+        : "Restyle the whole table. Every theme can be undone.";
 
     this.commandsList.innerHTML = "";
     commands.forEach((command) => {
@@ -973,7 +505,7 @@ export class FloatingAssistant {
       const rendered = this.renderInteractiveCommand(command, this.activeCommandsTab === "default");
 
       const actions = DOMUtils.createElement("div", "uiwaves-command-actions");
-      const copyChatButton = DOMUtils.createElement("button", "uiwaves-command-action-btn", "Copy To Chat");
+      const copyChatButton = DOMUtils.createElement("button", "uiwaves-command-action-btn", "Add to chat");
       copyChatButton.type = "button";
       copyChatButton.addEventListener("click", () => {
         this.promptInput.appendCommandValue(rendered.readCommand());
@@ -1398,7 +930,7 @@ export class FloatingAssistant {
     }
 
     const rect = anchor.getBoundingClientRect();
-    const buttonSize = 58;
+    const buttonSize = 52;
     const margin = 6;
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
@@ -1437,13 +969,7 @@ export class FloatingAssistant {
     const close = DOMUtils.createElement("button", "uiwaves-details-close", "×");
     close.type = "button";
     close.setAttribute("aria-label", "Close details");
-    close.addEventListener("click", () => {
-      panel.classList.remove("open", "compare-mode");
-      this.compareTabs = [];
-      this.detailsTabs.innerHTML = "";
-      this.detailsTabs.style.display = "none";
-      this.detailsBody.style.display = "grid";
-    });
+    close.addEventListener("click", () => this.closeDetailsPanel());
 
     header.append(heading, close);
 

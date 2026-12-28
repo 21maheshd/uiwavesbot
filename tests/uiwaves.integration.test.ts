@@ -367,10 +367,16 @@ describe("UIWaves integration", () => {
     expect((printRoot as HTMLDivElement).style.display).toBe("none");
     expect(headers).toEqual(["Name", "Amount", "Notes"]);
     expect(printRoot?.textContent).not.toContain("Host page content");
+    expect(document.body.classList.contains("uiwaves-printing")).toBe(true);
 
     window.dispatchEvent(new Event("afterprint"));
     expect(document.querySelector(".uiwaves-print-export-root")).toBeNull();
-    expect(document.querySelector("style")?.textContent).not.toContain("@page");
+    expect(document.body.classList.contains("uiwaves-printing")).toBe(false);
+    // print rules live in the one stylesheet, scoped so they never change how the host page prints
+    const css = document.querySelector("style#uiwaves-styles")?.textContent ?? "";
+    expect(css).not.toMatch(/@page\s*\{/);
+    expect(css).toContain("body.uiwaves-printing > *:not(.uiwaves-print-export-root)");
+    expect(document.querySelectorAll("style")).toHaveLength(1);
 
     print.mockRestore();
     view.destroy();

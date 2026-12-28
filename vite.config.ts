@@ -1,39 +1,5 @@
 import { defineConfig } from "vite";
 import dts from "vite-plugin-dts";
-import JavaScriptObfuscator from "javascript-obfuscator";
-
-function obfuscateMinifiedBundle() {
-  return {
-    name: "uiwaves-obfuscate-minified-bundle",
-    generateBundle(_options: unknown, bundle: Record<string, { type: string; code?: string }>) {
-      Object.entries(bundle).forEach(([fileName, artifact]) => {
-        if (artifact.type !== "chunk" || !artifact.code) {
-          return;
-        }
-
-        if (!fileName.endsWith(".min.js")) {
-          return;
-        }
-
-        const result = JavaScriptObfuscator.obfuscate(artifact.code, {
-          compact: true,
-          identifierNamesGenerator: "hexadecimal",
-          stringArray: true,
-          stringArrayThreshold: 0.65,
-          transformObjectKeys: true,
-          disableConsoleOutput: true,
-          deadCodeInjection: false,
-          controlFlowFlattening: false,
-          splitStrings: false,
-          selfDefending: false,
-          renameGlobals: false
-        });
-
-        artifact.code = result.getObfuscatedCode();
-      });
-    }
-  };
-}
 
 export default defineConfig({
   build: {
@@ -42,7 +8,6 @@ export default defineConfig({
     terserOptions: {
       compress: {
         passes: 2,
-        drop_console: true,
         drop_debugger: true
       },
       mangle: true,
@@ -61,9 +26,10 @@ export default defineConfig({
         return `uiwaves.${format}.js`;
       }
     },
-    sourcemap: false,
+    // source maps let teams audit and debug the shipped code
+    sourcemap: true,
+    // dist/uiwaves.css is written by scripts/emit-css.mjs after the build
     rollupOptions: {
-      plugins: [obfuscateMinifiedBundle()],
       output: {
         exports: "named"
       }
@@ -75,6 +41,10 @@ export default defineConfig({
       outDir: "dist"
     })
   ],
+  resolve: {
+    // the React wrapper imports the core by package name; resolve it to source in tests
+    alias: { uiwavesbot: "/src/index.ts" }
+  },
   test: {
     environment: "jsdom",
     globals: true,

@@ -1,14 +1,16 @@
 {
   "name": "uiwavesbot",
-  "version": "0.3.4",
-  "main": "./dist/uiwaves.umd.js",
-  "scripts": {
-    "test": "vitest run",
-    "build": "vite build && tsc -p tsconfig.build.json",
-    "dev": "vite build --watch",
-    "lint": "eslint \"src/**/*.ts\"",
-    "test:watch": "vitest",
-    "prepublishOnly": "npm run lint && npm run test && npm run build"
+  "version": "1.0.0",
+  "description": "Natural language support for data tables/grids. A table with a chatbot that can transform the data in the table according to user needs",
+  "license": "MIT",
+  "author": "Mahesh D",
+  "homepage": "https://uiwaves.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/21maheshd/uiwavesbot.git"
+  },
+  "bugs": {
+    "url": "https://github.com/21maheshd/uiwavesbot/issues"
   },
   "keywords": [
     "table with natural language query",
@@ -20,32 +22,75 @@
     "nlp",
     "uiwaves"
   ],
-  "author": "Mahesh D",
-  "license": "ISC",
-  "description": "Natural language support for data tables/grids. A table with a chatbot that can transform the data in the table according to user needs",
   "type": "module",
+  "main": "./dist/uiwaves.umd.js",
   "module": "./dist/uiwaves.es.js",
   "types": "./dist/index.d.ts",
+  "unpkg": "./dist/uiwaves.min.js",
+  "jsdelivr": "./dist/uiwaves.min.js",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/uiwaves.es.js",
       "require": "./dist/uiwaves.umd.js"
-    }
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "import": "./dist/react/index.js",
+      "require": "./dist/react/index.cjs"
+    },
+    "./angular": {
+      "types": "./dist/angular/types/uiwavesbot-angular.d.ts",
+      "default": "./dist/angular/fesm2022/uiwavesbot-angular.mjs"
+    },
+    "./uiwaves.css": "./dist/uiwaves.css",
+    "./package.json": "./package.json"
   },
   "files": [
-    "dist"
+    "dist",
+    "LICENSE",
+    "README.md"
   ],
+  "scripts": {
+    "test": "vitest run",
+    "test:angular": "vitest run --config packages/angular/vitest.config.ts",
+    "test:watch": "vitest",
+    "build": "vite build && node scripts/emit-css.mjs && vite build -c vite.react.config.ts && tsc -p tsconfig.build.json && npm run build:angular",
+    "build:angular": "npm --prefix packages/angular run build",
+    "setup:angular": "npm --prefix packages/angular install",
+    "dev": "vite build --watch",
+    "lint": "eslint \"src/**/*.ts\"",
+    "prepublishOnly": "npm run lint && npm run test && npm run build && npm run test:angular"
+  },
+  "peerDependencies": {
+    "react": ">=17.0.0",
+    "@angular/core": ">=17.0.0",
+    "@angular/common": ">=17.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "@angular/core": {
+      "optional": true
+    },
+    "@angular/common": {
+      "optional": true
+    }
+  },
   "devDependencies": {
-    "@typescript-eslint/eslint-plugin": "^8.65.0",
-    "@typescript-eslint/parser": "^8.65.0",
-    "eslint": "^10.8.0",
-    "javascript-obfuscator": "^4.2.2",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@typescript-eslint/eslint-plugin": "^8.79.0",
+    "@typescript-eslint/parser": "^8.79.0",
+    "eslint": "^10.17.0",
     "jsdom": "^29.1.1",
-    "terser": "^5.43.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "terser": "^5.51.4",
     "typescript": "^5.9.3",
-    "vite": "^8.2.0",
-    "vite-plugin-dts": "^5.0.3",
-    "vitest": "^4.1.10"
+    "vite": "^8.4.6",
+    "vite-plugin-dts": "^5.1.2",
+    "vitest": "^5.1.2"
   }
 }

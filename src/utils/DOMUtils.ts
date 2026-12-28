@@ -14,16 +14,6 @@ export class DOMUtils {
     return element;
   }
 
-  public static injectStyle(styleId: string, cssText: string): void {
-    if (document.getElementById(styleId)) {
-      return;
-    }
-    const style = document.createElement("style");
-    style.id = styleId;
-    style.textContent = cssText;
-    document.head.appendChild(style);
-  }
-
   public static query<T extends Element = Element>(selector: string): T {
     const element = document.querySelector<T>(selector);
     if (!element) {
